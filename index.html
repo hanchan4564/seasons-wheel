@@ -3847,7 +3847,9 @@ const seasonUniforms={
   uWinterA:{value:0},uWinterB:{value:0},
   uCatA:{value:new THREE.Vector3()},uCatB:{value:new THREE.Vector3()},
   uImpact:{value:new THREE.Vector4(0,0,99,0)},
-  uGust:{value:new THREE.Vector4(1,0,99,0)}
+  uGust:{value:new THREE.Vector4(1,0,99,0)},
+  uNight:{value:0},
+  uLightDir:{value:new THREE.Vector3(0.54,0.78,0.27).normalize()}
 };
 const SEASON_GLSL=`
   uniform float uTime;uniform float uPointer;
@@ -3934,7 +3936,9 @@ const grassMat=new THREE.ShaderMaterial({
     attribute vec2 aOffset;attribute vec4 aData;attribute float aAngle;
     uniform float uWind;uniform float uDry;uniform float uWinter;
     uniform float uWinterA;uniform float uWinterB;
+    uniform vec3 uLightDir;uniform float uNight;
     varying vec3 vColor;varying float vY;varying float vSeed;varying float vWinter;
+    varying vec3 vViewDir;varying vec3 vWorld;
     float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
     void main(){
       float m=seasonMask(aAngle,0.26+0.22*aData.z);
@@ -4019,12 +4023,22 @@ const grassMat=new THREE.ShaderMaterial({
       float front=exp(-dd*dd*520.0);
       col+=vec3(0.62,0.92,0.52)*front*0.55*y*y;
       vColor=col;vY=y;vSeed=aData.z;
+      vWorld=world;
+      vViewDir=normalize(cameraPosition-world);
       gl_Position=projectionMatrix*modelViewMatrix*vec4(world,1.0);
     }`,
   fragmentShader:`
+    uniform vec3 uLightDir;uniform float uNight;
     varying vec3 vColor;varying float vY;varying float vSeed;varying float vWinter;
+    varying vec3 vViewDir;varying vec3 vWorld;
     void main(){
       vec3 col=vColor;
+      /* 次表面透射：背向阳光的叶尖被打透，透出一层暖嫩绿；夜晚与冬季自动压暗 */
+      vec3 L=normalize(uLightDir);
+      float back=max(dot(-L,normalize(vViewDir)),0.0);
+      float thin=smoothstep(0.25,0.95,vY);
+      float trans=pow(back,2.2)*thin*(1.0-uNight)*(1.0-vWinter*0.6);
+      col+=vec3(0.55,0.72,0.30)*trans*0.28;
       /* 冬：探出雪面的草叶整体挂霜白，不再露出枯草的暗色细杆 */
       float frost=smoothstep(0.15,0.85,vY)*vWinter;
       col=mix(col,vec3(0.86,0.91,1.00),frost);
@@ -5793,6 +5807,7 @@ function animate(){
   const _isNightT=dayT<0.15||dayT>0.85;
   skyMat.uniforms.uNight.value=(theme===1&&_isNightT)?1:0;
   snowUniforms.uNight.value=(theme===1&&_isNightT)?1:0;
+  seasonUniforms.uNight.value=(theme===1&&_isNightT)?1:(theme===0?1:0);
   if(theme===1&&_isNightT){
     /* 深夜：雾色压成冷深蓝灰，环境光与主光再降一档并偏冷月光，让出月盘对比 */
     scene.fog.color.setHex(0x16223a);
