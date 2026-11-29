@@ -548,7 +548,7 @@ const bandNormal=(()=>{
 const skyMat=new THREE.ShaderMaterial({
   side:THREE.BackSide,depthWrite:false,
   uniforms:{uNb:{value:bandNormal},uTheme:{value:0},uSkyA:{value:new THREE.Color(0x060f1c)},uSkyB:{value:new THREE.Color(0x11243a)},
-  uW:{value:new THREE.Vector4(1,0,0,0)}},
+  uW:{value:new THREE.Vector4(1,0,0,0)},uNight:{value:0}},
   vertexShader:`
     varying vec3 vDir;varying vec2 vUv;
     void main(){
@@ -556,7 +556,7 @@ const skyMat=new THREE.ShaderMaterial({
       gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
     }`,
   fragmentShader:`
-    uniform vec3 uNb;uniform float uTheme;uniform vec3 uSkyA;uniform vec3 uSkyB;uniform vec4 uW;varying vec3 vDir;varying vec2 vUv;
+    uniform vec3 uNb;uniform float uTheme;uniform vec3 uSkyA;uniform vec3 uSkyB;uniform vec4 uW;uniform float uNight;varying vec3 vDir;varying vec2 vUv;
     float hash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
     float noise(vec3 p){
       vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
@@ -586,7 +586,10 @@ const skyMat=new THREE.ShaderMaterial({
         /* 柔和日晕：主光方向泛暖白光，压在地平线上方 */
         vec3 sunDir=normalize(vec3(0.54,0.81,0.27));
         float sun=pow(max(dot(dir,sunDir),0.0),6.0);
-        col+=vec3(1.0,0.93,0.78)*sun*0.30*smoothstep(0.0,0.35,dir.y);
+        col+=vec3(1.0,0.93,0.78)*sun*0.30*smoothstep(0.0,0.35,dir.y)*(1.0-uNight);
+        /* 入夜：天空压成冷深蓝灰，让出月盘与星点对比 */
+        vec3 nightCol=col*vec3(0.13,0.16,0.24)+vec3(0.015,0.024,0.055);
+        col=mix(col,nightCol,uNight);
         gl_FragColor=vec4(col,1.0);
         return;
       }
@@ -656,6 +659,22 @@ function _glowTexture(inner,outer){
   g.fillStyle=gr;g.fillRect(0,0,128,128);
   return new THREE.CanvasTexture(c);
 }
+function _moonTexture(){
+  const c=document.createElement('canvas');c.width=c.height=128;
+  const g=c.getContext('2d');
+  g.clearRect(0,0,128,128);
+  const gr=g.createRadialGradient(56,52,6,64,64,62);
+  gr.addColorStop(0,'rgba(250,251,255,1)');gr.addColorStop(0.85,'rgba(232,238,248,1)');gr.addColorStop(1,'rgba(210,220,236,0)');
+  g.fillStyle=gr;g.beginPath();g.arc(64,64,62,0,TAU);g.fill();
+  /* 月海浅灰斑：打破纯白圆盘，留出轮廓 */
+  g.fillStyle='rgba(178,190,212,0.55)';
+  const spots=[[50,52,10],[74,46,8],[66,74,11],[48,76,7],[80,66,6]];
+  for(const [sx,sy,sr] of spots){g.beginPath();g.arc(sx,sy,sr,0,TAU);g.fill();}
+  /* 边缘细暗描边 */
+  g.strokeStyle='rgba(150,168,196,0.5)';g.lineWidth=3;
+  g.beginPath();g.arc(64,64,60,0,TAU);g.stroke();
+  return new THREE.CanvasTexture(c);
+}
 function _skyDisc(map,diameter,color,opacity){
   const m=new THREE.MeshBasicMaterial({map:map,color:color,fog:false,transparent:true,depthWrite:false,depthTest:false,side:THREE.DoubleSide,opacity:opacity});
   const mesh=new THREE.Mesh(new THREE.CircleGeometry(diameter/2,32),m);
@@ -666,9 +685,12 @@ const sunCore=_skyDisc(_discTexture('rgba(255,246,220,1)'),26,0xffffff,1);
 const sunHalo=_skyDisc(_glowTexture('rgba(255,228,150,0.75)','rgba(255,170,70,0)'),66,0xffffff,1);
 const sunGroup=new THREE.Group();sunGroup.add(sunHalo);sunGroup.add(sunCore);scene.add(sunGroup);
 /* 月亮：冷白圆盘 + 淡蓝光晕 */
-const moonCore=_skyDisc(_discTexture('rgba(245,248,255,1)'),20,0xffffff,1);
-const moonHalo=_skyDisc(_glowTexture('rgba(178,200,255,0.8)','rgba(130,158,220,0)'),52,0xffffff,0.95);
+const moonCore=_skyDisc(_moonTexture(),30,0xffffff,1);
+const moonHalo=_skyDisc(_glowTexture('rgba(178,200,255,0.55)','rgba(130,158,220,0)'),46,0xffffff,0.6);
 const moonGroup=new THREE.Group();moonGroup.add(moonHalo);moonGroup.add(moonCore);scene.add(moonGroup);
+/* 悬停可交互物脚下的呼吸提示金环 */
+const hoverRing=new THREE.Mesh(new THREE.RingGeometry(0.55,0.74,40),new THREE.MeshBasicMaterial({color:0xc9a86a,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
+hoverRing.rotation.x=-Math.PI/2;hoverRing.renderOrder=15;hoverRing.visible=false;scene.add(hoverRing);
 
 /* ===== 背景 3D 活景：远侧风动树丛花草 + 承接地面，随季节换色（白昼主题） ===== */
 const bgGroup=new THREE.Group();scene.add(bgGroup);
@@ -4109,7 +4131,7 @@ flowers.frustumCulled=false;discGroup.add(flowers);
 const snowUniforms={
   uPointer:seasonUniforms.uPointer,
   uSnowA:{value:0},uSnowB:{value:0},
-  uDust:{value:0},
+  uDust:{value:0},uNight:{value:0},
   uTime:seasonUniforms.uTime
 };
 const snowMat=new THREE.ShaderMaterial({
@@ -4122,7 +4144,7 @@ const snowMat=new THREE.ShaderMaterial({
       gl_Position=projectionMatrix*viewMatrix*w;
     }`,
   fragmentShader:`
-    uniform float uPointer;uniform float uSnowA;uniform float uSnowB;uniform float uTime;uniform float uDust;
+    uniform float uPointer;uniform float uSnowA;uniform float uSnowB;uniform float uTime;uniform float uDust;uniform float uNight;
     varying vec3 vW;
     float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
     float noise(vec2 p){
@@ -4152,6 +4174,9 @@ const snowMat=new THREE.ShaderMaterial({
       col+=vec3(0.03,0.05,0.10)*smoothstep(0.4,0.9,shade);
       float sparkle=step(0.997-0.004*uDust,hash(floor(vW.xz*22.0)+floor(uTime*2.0)*0.37));
       col+=sparkle*(0.35+0.75*uDust);
+      /* 深夜：雪面压冷压暗，让出月色与雪地纹理层次 */
+      col*=mix(1.0,0.55,uNight);
+      col=mix(col,col*vec3(0.82,0.90,1.10),uNight*0.5);
       gl_FragColor=vec4(col,snow*(0.88+0.10*n));
     }`
 });
@@ -5520,6 +5545,7 @@ const treeScreen={sx:-1e4,sy:-1e4};
 const _nv=new THREE.Vector3();
 const _freePos=new THREE.Vector3(),_freeLook=new THREE.Vector3(),_inspPos=new THREE.Vector3(),_inspLook=new THREE.Vector3();
 let curSeasonIdx=1,mouseX=-1e4,mouseY=-1e4;
+let seasonPulse=0,lastShownSeason=-1;
 let parX=0,parY=0;
 const _proj=new THREE.Vector3();
 const TINTS=[[1,1,1],[1,0.98,0.96],[0.96,1,0.96],[1,0.93,0.82],[0.86,0.92,1]];
@@ -5621,6 +5647,8 @@ function animate(){
   const f=pAngle/TAU;
   const A=seasonA(rev),B=seasonB(rev);
   curSeasonIdx=f>0.5?B:A;
+  if(curSeasonIdx!==lastShownSeason){if(lastShownSeason>=0)seasonPulse=1;lastShownSeason=curSeasonIdx;}
+  seasonPulse=Math.max(0,seasonPulse-sdt/2.4);
   Eco.update(rev,curSeasonIdx,sdt);
   Eco._saveT+=sdt;if(Eco._saveT>2.5){Eco._saveT=0;Eco.save();}
   const sA=SEASONS[A],sB=SEASONS[B];
@@ -5734,6 +5762,13 @@ function animate(){
   if(!dayLock){dayRange.value=Math.round(dayT*1000);dayLabel.textContent=dayLabelText(dayT);}
   /* 太阳 / 月亮：沿天空弧线随日内时间升降，主题0 星夜保持隐藏；方位跟随相机后景，环绕不脱画 */
   const _isNightT=dayT<0.15||dayT>0.85;
+  skyMat.uniforms.uNight.value=(theme===1&&_isNightT)?1:0;
+  snowUniforms.uNight.value=(theme===1&&_isNightT)?1:0;
+  if(theme===1&&_isNightT){
+    /* 深夜：雾色压成冷深蓝灰，环境光与主光再降一档，让出月盘对比 */
+    scene.fog.color.setHex(0x16223a);
+    hemi.intensity*=0.68;key.intensity*=0.72;
+  }
   const _dir=new THREE.Vector3(-camera.position.x,0,-camera.position.z);
   if(_dir.lengthSq()<1e-6)_dir.set(0,0,-1);_dir.normalize();
   const _per=new THREE.Vector3(-_dir.z,0,_dir.x);
@@ -5750,7 +5785,7 @@ function animate(){
   }else if(theme===1){
     const q=dayT<0.15? dayT/0.15 : (dayT-0.85)/0.15;
     const az=(0.5-q)*0.9;
-    const elev=0.08+0.08*Math.sin(Math.PI*q);
+    const elev=0.12+0.10*Math.sin(Math.PI*q);
     const R=56,horiz=R*Math.cos(elev);
     moonGroup.position.set(_dir.x*horiz+_per.x*horiz*Math.sin(az),R*Math.sin(elev),_dir.z*horiz+_per.z*horiz*Math.sin(az));
     moonGroup.lookAt(camera.position);
@@ -5979,8 +6014,21 @@ function animate(){
   _ndc.set(mouseX/innerWidth*2-1,-(mouseY/innerHeight)*2+1);
   raycaster.setFromCamera(_ndc,camera);
   const hoverBody=scarecrow.visible&&!inspect&&rayHit(scarecrow);
+  const hoverTree=xmasTree.visible&&!inspect&&rayHit(xmasTree);
   const hoverNote=scarecrow.visible&&inspect&&Math.hypot(mouseX-noteScreen.sx,mouseY-noteScreen.sy)<150;
-  canvas.style.cursor=(hoverCat||hoverBody||hoverNote)?'pointer':'grab';
+  canvas.style.cursor=(hoverCat||hoverBody||hoverNote||hoverTree)?'pointer':'grab';
+  /* 悬停金环：贴到目标脚下，呼吸缩放与明暗提示可点 */
+  let ringT=null;
+  if(hoverCat){const cc=catInfo.find(c=>Math.hypot(mouseX-c.sx,mouseY-c.sy)<64);if(cc)ringT=[cc.wx,cc.wz];}
+  else if(hoverBody||hoverNote)ringT=[scarecrow.position.x,scarecrow.position.z];
+  else if(hoverTree)ringT=[xmasTree.position.x,xmasTree.position.z];
+  if(ringT){
+    hoverRing.visible=true;
+    hoverRing.position.set(ringT[0],0.2,ringT[1]);
+    const br=1+0.09*Math.sin(simTime*5);
+    hoverRing.scale.setScalar(br);
+    hoverRing.material.opacity=0.50+0.16*Math.sin(simTime*5);
+  }else{hoverRing.visible=false;}
   /* 脚印淡出 */
   for(const p of prints){
     if(p.life>0){
@@ -6011,7 +6059,7 @@ function animate(){
   introT=Math.min(1,introT+dt/2.6);
   const ie=1-Math.pow(1-introT,3);
   const distF=1.32-0.32*ie;
-  const dist=Math.min(62,Math.max(14,(fitD||20.0)*zoom*distF));
+  const dist=Math.min(62,Math.max(14,(fitD||20.0)*zoom*distF))*(1-0.07*seasonPulse);
   _freePos.set(Math.cos(az)*Math.cos(el)*dist,Math.sin(el)*dist,Math.sin(az)*Math.cos(el)*dist);
   /* 鼠标视差：视线轻轻跟随光标，移出后回中 */
   const nx=mouseX>-1e3?mouseX/innerWidth*2-1:0;
