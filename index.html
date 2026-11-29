@@ -2047,23 +2047,23 @@ ZONE_BORDERS.forEach((ba,i)=>{
 })();
 /* 坡腰加密：小针叶疏林 + 零散裸岩，补山体中上部空缺，坡面不再空荡平滑 */
 (function ridgeSlopeScatter(){
-  const NT=pc(10,6);
+  const NT=pc(14,9);
   for(let i=0;i<NT;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    zoneTree(a,rndRange(21.5,25.0),rndRange(1.6,2.3),'tree',true);
+    zoneTree(a,rndRange(21.0,26.0),rndRange(1.6,2.3),'tree',true);
   }
-  const NR=pc(10,6);
+  const NR=pc(14,9);
   for(let i=0;i<NR;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    zoneRock(a,rndRange(22.0,26.0),rndRange(0.22,0.36));
+    zoneRock(a,rndRange(21.5,27.0),rndRange(0.22,0.36));
   }
 })();
 /* 坡腰附着：灌木与裸岩沿山体轮廓抬升，真正长到坡面上，坡腰不再空荡平滑 */
 (function ridgeShelfScatter(){
   const shelfLift=(r,base,H)=>H*0.55*Math.exp(-(((r-base)/5.0)**2));
-  const NT=pc(12,7);
+  const NT=pc(16,10);
   for(let i=0;i<NT;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
@@ -2073,7 +2073,7 @@ ZONE_BORDERS.forEach((ba,i)=>{
     const m=zoneTree(a,rr,rndRange(1.5,2.1),'bush',true);
     m.position.y=shelfLift(rr,base,H)+0.05;
   }
-  const NR=pc(12,7);
+  const NR=pc(16,10);
   for(let i=0;i<NR;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
@@ -2912,25 +2912,55 @@ const CONSTELLATION_DATA=[
   {stars:[[0,0],[0.24,0.18],[0.42,0.02],[0.2,-0.16],[0.0,-0.05]],links:[[0,1],[1,2],[2,3],[0,4]]},
   {stars:[[0,0],[0.22,0.2],[0.4,-0.02],[0.18,-0.22],[-0.08,-0.08]],links:[[0,1],[1,2],[2,3],[0,4]]}
 ];
+/* 星座主星专用材质：恒定明亮、不随背景星闪烁，暖白亮核+柔辉，区别于普通背景星 */
+const conStarMat=new THREE.ShaderMaterial({
+  transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  vertexShader:`
+    attribute float aSize;attribute vec3 aColor;varying vec3 vC;
+    void main(){
+      vC=aColor;
+      vec4 mv=modelViewMatrix*vec4(position,1.0);
+      gl_PointSize=aSize*(360.0/-mv.z);
+      gl_Position=projectionMatrix*mv;
+    }`,
+  fragmentShader:`
+    varying vec3 vC;
+    void main(){
+      vec2 d=gl_PointCoord-0.5;
+      float r=length(d);
+      float core=exp(-r*r*22.0);
+      float halo=pow(max(0.0,1.0-r),1.6)*0.55;
+      float a=core+halo;
+      if(a<0.01)discard;
+      gl_FragColor=vec4(vC*1.3,a);
+    }`
+});
 const constellations=new THREE.Group();
 {
   const CR=300,cPos=[],cCol=[],cSize=[],lPos=[];
   const labelTex=text=>{
-    const cv=document.createElement('canvas');cv.width=256;cv.height=80;
-    const ctx=cv.getContext('2d');ctx.clearRect(0,0,256,80);
-    ctx.font='600 34px "Microsoft YaHei","Cormorant Garamond",serif';
+    const cv=document.createElement('canvas');cv.width=256;cv.height=96;
+    const ctx=cv.getContext('2d');ctx.clearRect(0,0,256,96);
+    /* 半透明深蓝圆角底衬，压过夜空与极光，保证文字可读 */
+    ctx.fillStyle='rgba(16,28,58,0.58)';
+    const bx=18,by=22,bw=220,bh=52,rad=16;
+    ctx.beginPath();
+    ctx.moveTo(bx+rad,by);ctx.arcTo(bx+bw,by,bx+bw,by+bh,rad);
+    ctx.arcTo(bx+bw,by+bh,bx,by+bh,rad);ctx.arcTo(bx,by+bh,bx,by,rad);
+    ctx.arcTo(bx,by,bx+bw,by,rad);ctx.closePath();ctx.fill();
+    ctx.font='600 40px "Microsoft YaHei","Cormorant Garamond",serif';
     ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.fillStyle='rgba(190,210,255,0.88)';
-    ctx.fillText(text,128,40);
+    ctx.fillStyle='#eef3ff';
+    ctx.fillText(text,128,48);
     const t=new THREE.CanvasTexture(cv);t.anisotropy=4;return t;
   };
   CONSTELLATION_DATA.forEach((c,ci)=>{
-    const theta=ci/12*TAU+0.2, el=0.45+0.16*Math.sin(ci*1.7);
+    const theta=ci/12*TAU+0.2, el=0.34+0.14*Math.sin(ci*1.7);
     for(const s of c.stars){
       const th=theta+s[0]*0.22, e=el+s[1]*0.15;
       cPos.push(Math.cos(e)*Math.cos(th)*CR,Math.sin(e)*CR,Math.cos(e)*Math.sin(th)*CR);
-      cCol.push(0.90,0.94,1.00);
-      cSize.push(s===c.stars[0]?3.6:2.6);
+      cCol.push(0.95,0.97,1.00);
+      cSize.push(s===c.stars[0]?5.2:3.8);
     }
     for(const L of c.links){
       const A=c.stars[L[0]],B=c.stars[L[1]];
@@ -2939,22 +2969,23 @@ const constellations=new THREE.Group();
       lPos.push(Math.cos(pb[1])*Math.cos(pb[0])*CR,Math.sin(pb[1])*CR,Math.cos(pb[1])*Math.sin(pb[0])*CR);
     }
     /* 名称标注：浮在星座中心外侧天幕上 */
-    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:labelTex(CONSTELLATION_NAMES[ci]),transparent:true,depthWrite:false,opacity:0.9,sizeAttenuation:false}));
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:labelTex(CONSTELLATION_NAMES[ci]),transparent:true,depthWrite:false,opacity:0.95,sizeAttenuation:false}));
     sp.position.set(Math.cos(el)*Math.cos(theta)*CR,Math.sin(el)*CR,Math.cos(el)*Math.sin(theta)*CR);
-    sp.scale.set(0.18,0.056,1);
+    sp.scale.set(0.27,0.101,1);
     constellations.add(sp);
   });
   const cg=new THREE.BufferGeometry();
   cg.setAttribute('position',new THREE.Float32BufferAttribute(cPos,3));
   cg.setAttribute('aSize',new THREE.Float32BufferAttribute(cSize,1));
   cg.setAttribute('aColor',new THREE.Float32BufferAttribute(cCol,3));
-  const cStars=new THREE.Points(cg,starMat);
+  const cStars=new THREE.Points(cg,conStarMat);
   const lg=new THREE.BufferGeometry();
   lg.setAttribute('position',new THREE.Float32BufferAttribute(lPos,3));
-  const lMat=new THREE.LineBasicMaterial({color:0x9fb8e8,transparent:true,opacity:0.45,depthWrite:false});
+  const lMat=new THREE.LineBasicMaterial({color:0xd6e6ff,transparent:true,opacity:0.72,depthWrite:false});
   const lines=new THREE.LineSegments(lg,lMat);
   constellations.add(cStars,lines);
 }
+constellations.renderOrder=6;
 scene.add(constellations);
 
 /* ===== 山河四季：程序化风光背景（天空 / 层叠远山 / 柔云），主题1启用 ===== */
