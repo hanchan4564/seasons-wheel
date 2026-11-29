@@ -1022,6 +1022,10 @@ function makeWoodTex(base,plankW){
   const g=cv.getContext('2d');
   g.fillStyle=base;g.fillRect(0,0,S,S);
   for(let x=0;x<S;x+=plankW){
+    /* 板面色差：每块板随机偏深/偏浅，形成风化层次 */
+    const shade=Math.random()*0.10-0.05;
+    g.fillStyle=shade<0?`rgba(20,12,6,${-shade})`:`rgba(255,235,200,${shade})`;
+    g.fillRect(x,0,plankW,S);
     g.fillStyle='rgba(0,0,0,0.28)';g.fillRect(x,0,2,S);
     /* 板内纵向木纹丝 */
     for(let k=0;k<plankW*1.4;k++){
@@ -1030,6 +1034,19 @@ function makeWoodTex(base,plankW){
       g.lineWidth=1;g.beginPath();g.moveTo(wx,0);
       g.bezierCurveTo(wx+(Math.random()-0.5)*6,S*0.33,wx+(Math.random()-0.5)*6,S*0.66,wx+(Math.random()-0.5)*6,S);g.stroke();
     }
+    /* 细裂纹：少数板面一道深色短裂 */
+    if(Math.random()<0.6){
+      const cx=x+4+Math.random()*(plankW-8);
+      g.strokeStyle='rgba(38,24,12,0.34)';g.lineWidth=1;
+      g.beginPath();g.moveTo(cx,Math.random()*S*0.3);
+      g.lineTo(cx+(Math.random()-0.5)*5,S*0.5+Math.random()*S*0.5);g.stroke();
+    }
+  }
+  /* 局部褪色风化斑：浅色泛白，模拟日晒剥蚀 */
+  for(let k=0;k<10;k++){
+    const x=Math.random()*S,y=Math.random()*S,r=4+Math.random()*10;
+    g.fillStyle=`rgba(212,198,172,${0.05+Math.random()*0.06})`;
+    g.beginPath();g.arc(x,y,r,0,TAU);g.fill();
   }
   const img=g.getImageData(0,0,S,S),d=img.data;
   for(let i=0;i<d.length;i+=4){const n=(Math.random()-0.5)*18;d[i]+=n;d[i+1]+=n;d[i+2]+=n;}
@@ -1048,6 +1065,12 @@ function makeRoofTex(){
       g.fillStyle=`rgba(255,235,210,${0.04+Math.random()*0.05})`;
       g.fillRect(x+((y/rh)%2?rh/2:0),y+3,rh-4,rh-6);
     }
+  }
+  /* 瓦面苔藓：阴洼处零散暗橄榄绿苔斑，不抢主色 */
+  for(let k=0;k<28;k++){
+    const x=Math.random()*S,y=Math.random()*S,r=2+Math.random()*6;
+    g.fillStyle=`rgba(72,90,50,${0.10+Math.random()*0.12})`;
+    g.beginPath();g.arc(x,y,r,0,TAU);g.fill();
   }
   const img=g.getImageData(0,0,S,S),d=img.data;
   for(let i=0;i<d.length;i+=4){const n=(Math.random()-0.5)*16;d[i]+=n;d[i+1]+=n;d[i+2]+=n;}
@@ -1086,7 +1109,7 @@ const shadowMat=new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,dept
 
 const trunkMat=new THREE.MeshStandardMaterial({color:0x382718,roughness:0.98,metalness:0,fog:false});
 const leafPlaneGeo=new THREE.PlaneGeometry(1,1);
-const crownMat=new THREE.MeshLambertMaterial({map:leafMap,alphaTest:0.35,side:THREE.DoubleSide,fog:false});
+const crownMat=new THREE.MeshLambertMaterial({map:leafMap,alphaTest:0.35,side:THREE.DoubleSide,fog:false,emissive:0x0e260c,emissiveIntensity:0.4});
 crownMat.toneMapped=false;
 function jitterGeo(geo,amt,seed){
   const pos=geo.attributes.position;const v=new THREE.Vector3();
@@ -1097,8 +1120,8 @@ function jitterGeo(geo,amt,seed){
 }
 const innerGeoA=new THREE.SphereGeometry(1,14,11);jitterGeo(innerGeoA,0.18,11);
 const innerGeoB=new THREE.SphereGeometry(1,14,11);jitterGeo(innerGeoB,0.18,29);
-const innerMat=new THREE.MeshLambertMaterial({color:0x1d3f15,fog:false});
-const innerMat2=new THREE.MeshLambertMaterial({color:0x2c521e,fog:false});
+const innerMat=new THREE.MeshLambertMaterial({color:0x1d3f15,fog:false,emissive:0x0a1c08,emissiveIntensity:0.4});
+const innerMat2=new THREE.MeshLambertMaterial({color:0x2c521e,fog:false,emissive:0x0c220a,emissiveIntensity:0.4});
 innerMat.toneMapped=false;innerMat2.toneMapped=false;
 const _m4=new THREE.Matrix4(),_q=new THREE.Quaternion(),_e=new THREE.Euler(),_s=new THREE.Vector3(),_p=new THREE.Vector3(),_c=new THREE.Color();
 function makeTree3D(h,seed,kind){
@@ -2514,7 +2537,13 @@ function farmersUpdate(t,dt,season){
       u.body.rotation.x=isOld?0.15:0;u.body.position.y=0.42;
       u.head.position.set(0,0.78,0);
       u.head.rotation.y=Math.sin(t*0.8+u.seed)*0.4;   /* 歇息时左右张望 */
-      u.armL.rotation.x=0.6;u.armR.rotation.x=0.6;    /* 抱臂 */
+      /* 歇息后半段：抬头仰望、单手抬起小幅挥动招呼，手臂由抱臂平滑过渡 */
+      const wave=Math.max(0,Math.min(1,(u.restT-1.2)/0.5));
+      u.head.rotation.x=-0.12*wave;
+      u.armL.rotation.x=0.6;u.armL.rotation.z=0;
+      const sway=wave*Math.sin(t*6+u.seed)*0.18;
+      u.armR.rotation.x=0.6+(-1.7-0.6)*wave+sway;
+      u.armR.rotation.z=-0.9*wave;
       /* 夫妻歇息靠拢：配偶存活时靠近到半步距离 */
       if(u.partner!=null){
         const sp=farmerByIdx(u.partner);
@@ -5838,6 +5867,9 @@ function animate(){
   /* 春樱树 / 夏荷塘：随季节权重淡入淡出 */
   springTree.visible=w[1]>0.02;
   for(const m of springMats)m.opacity=easeW(w[1]);
+  /* 花树随风轻颤：绕基部小幅度摇摆，幅度克制不晃荡 */
+  springTree.rotation.z=Math.sin(simTime*0.9+0.7)*0.025;
+  springTree.rotation.x=Math.sin(simTime*0.6+1.3)*0.012;
   summerLotus.visible=w[2]>0.02;
   for(const m of summerMats)m.opacity=easeW(w[2]);
   dewMat.uniforms.uOpacity.value=w[2]*0.75;
