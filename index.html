@@ -907,11 +907,11 @@ function makeTerrainMountain(seed,aCenter,layer){
       /* V 型沟壑：宽沟槽下切 + 细沟加深，沟内留阴影，打破光滑坡面 */
       const gully=_fbm(Math.cos(a)*3.0+seed,r*0.10-seed);
       const gCut=_ss(0.36,0.66,gully)*_ss(0.10,0.5,h/Hmax);
-      h-=Hmax*(far?0.30:0.42)*gCut;
+      h-=Hmax*(far?0.34:0.48)*gCut;
       /* 坡面中频凹凸：加大起伏，消掉光滑塑料感 */
-      h+=Hmax*(far?0.10:0.18)*(_fbm(Math.cos(a)*3.4+seed,r*0.7-seed)-0.5);
+      h+=Hmax*(far?0.12:0.22)*(_fbm(Math.cos(a)*3.4+seed,r*0.7-seed)-0.5);
       /* 高频细褶皱：脊线与坡面碎裂成小块，避免连续圆滑鼓面 */
-      h+=Hmax*(far?0.05:0.09)*(_fbm(Math.cos(a)*7.5+seed*1.7,r*1.3-seed*0.8)-0.5);
+      h+=Hmax*(far?0.085:0.15)*(_fbm(Math.cos(a)*7.5+seed*1.7,r*1.3-seed*0.8)-0.5);
       /* 坡脚连续缓丘：峰脚过渡自然，带宽加大铺成实体丘体接地 */
       h+=Hmax*(far?0.12:0.15)*Math.exp(-(((r-(rBase-5.6))/4.6)**2));
       const dAng=Math.abs(Math.atan2(Math.sin(a-aCenter),Math.cos(a-aCenter)));
@@ -931,26 +931,26 @@ function makeTerrainMountain(seed,aCenter,layer){
       const ja=i<NA?H[j][i+1]-h:h-(i>0?H[j][i-1]:0);
       const slope=Math.abs(jr)/((rFar-rNear)/NR)+Math.abs(ja)/(TAU/NA*r);
       const f=Math.min(1,h/Hmax);
-      let rock=Math.max(f>0.55?(f-0.55)/0.45:0, _ss(0.30,0.95,slope));
+      let rock=Math.max(f>0.48?(f-0.48)/0.52:0, _ss(0.28,0.9,slope));
       rock=Math.min(1,rock);
       if(f<0.5)c.copy(cFoot).lerp(cMid,f*2);
       else c.copy(cMid).lerp(cRock,(f-0.5)*2);
-      if(rock>0)c.lerp(cRock,rock*(far?0.8:0.55));
-      if(f>0.72)c.lerp(cRock,0.25*(far?1:0.4));
+      if(rock>0)c.lerp(cRock,rock*(far?0.90:0.70));
+      if(f>0.72)c.lerp(cRock,0.30*(far?1:0.45));
       if(far&&f>0.62)c.lerp(cSnow,Math.min(1,(f-0.62)/0.38)*0.9);
       /* 岩面竖向裂隙：沿坡向的明暗沟槽，岩面处沟槽压暗 */
       const crease=_fbm(Math.cos(a)*4.0+seed,t*3.0+seed);
-      c.multiplyScalar(1-rock*0.38*(1-crease));
+      c.multiplyScalar(1-rock*0.52*(1-crease));
       /* 坡向受光：对齐主光水平方位，阳坡提亮、阴坡压暗 */
       const gR=jr, gA=ja/(TAU/NA*r), gl=Math.hypot(gR,gA)||1e-4;
       const facing=Math.max(-1,Math.min(1,(-gR/gl)*0.974+(-gA/gl)*(-0.226)));
-      const bn=0.70+0.30*_fbm(Math.cos(a)*3+seed,t*2+seed)+0.13*facing;
-      c.multiplyScalar(Math.max(0.55,bn));
+      const bn=0.66+0.34*_fbm(Math.cos(a)*3+seed,t*2+seed)+0.15*facing;
+      c.multiplyScalar(Math.max(0.50,bn));
       /* 低海拔缓坡草皮略亮，坡脚不显枯 */
       if(f<0.4&&slope<0.5)c.multiplyScalar(1.05);
       /* 空气透视：远山按海拔分层退晕——坡脚薄、山腰厚、山顶清；近山保留深绿 */
       if(far){
-        const hazeAlt=0.16+0.30*Math.sin(Math.PI*Math.min(1,f));
+        const hazeAlt=0.12+0.22*Math.sin(Math.PI*Math.min(1,f));
         c.lerp(cHaze,hazeAlt);
       }
       col.push(c.r,c.g,c.b);
@@ -2045,6 +2045,46 @@ ZONE_BORDERS.forEach((ba,i)=>{
     zoneRock(a,rndRange(20.0,25.0),rndRange(0.26,0.44));
   }
 })();
+/* 坡腰加密：小针叶疏林 + 零散裸岩，补山体中上部空缺，坡面不再空荡平滑 */
+(function ridgeSlopeScatter(){
+  const NT=pc(10,6);
+  for(let i=0;i<NT;i++){
+    const a=Math.random()*TAU;
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    zoneTree(a,rndRange(21.5,25.0),rndRange(1.6,2.3),'tree',true);
+  }
+  const NR=pc(10,6);
+  for(let i=0;i<NR;i++){
+    const a=Math.random()*TAU;
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    zoneRock(a,rndRange(22.0,26.0),rndRange(0.22,0.36));
+  }
+})();
+/* 坡腰附着：灌木与裸岩沿山体轮廓抬升，真正长到坡面上，坡腰不再空荡平滑 */
+(function ridgeShelfScatter(){
+  const shelfLift=(r,base,H)=>H*0.55*Math.exp(-(((r-base)/5.0)**2));
+  const NT=pc(12,7);
+  for(let i=0;i<NT;i++){
+    const a=Math.random()*TAU;
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    const near=Math.random()<0.5;
+    const rr=near?rndRange(16.5,21.0):rndRange(22.0,28.0);
+    const base=near?19.0:25.5,H=near?7.9:11.8;
+    const m=zoneTree(a,rr,rndRange(1.5,2.1),'bush',true);
+    m.position.y=shelfLift(rr,base,H)+0.05;
+  }
+  const NR=pc(12,7);
+  for(let i=0;i<NR;i++){
+    const a=Math.random()*TAU;
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    const near=Math.random()<0.5;
+    const rr=near?rndRange(16.5,21.0):rndRange(22.0,28.0);
+    const base=near?19.0:25.5,H=near?7.9:11.8;
+    zoneRock(a,rr,rndRange(0.22,0.38));
+    const rk=bgGroup.children[bgGroup.children.length-1];
+    rk.position.y=shelfLift(rr,base,H)+0.12;
+  }
+})();
 
 /* ===== 四季附属件：瓜棚(春夏) / 晒谷挂串(秋) / 冬挂串冰棱，随季节权重显隐 ===== */
 const seasonProps=[];
@@ -2711,7 +2751,7 @@ function updateFoliageTint(A,B,pointer,winterW){
   for(const m of bgFarMountains){
     const mk=sectorMask(m.userData.ang,pointer);
     if(m.userData.ridge){
-      bgTmp.copy(mtnPal[ia]).lerp(mtnPal[ib],mk).lerp(folFog,0.45).multiplyScalar(0.88);
+      bgTmp.copy(mtnPal[ia]).lerp(mtnPal[ib],mk).lerp(folFog,0.30).multiplyScalar(0.92);
     }else{bgTmp.copy(bA).lerp(bB,mk).lerp(folFog,0.45);}
     m.material.color.copy(bgTmp);
   }
@@ -2855,6 +2895,67 @@ const starMat=new THREE.ShaderMaterial({
     }`
 });
 const starPts=new THREE.Points(starGeo,starMat);scene.add(starPts);
+
+/* ===== 星夜十二星座：主星亮芒 + 星间连线 + 名称标注，仅 theme0 天幕可见 ===== */
+const CONSTELLATION_NAMES=['白羊','金牛','双子','巨蟹','狮子','处女','天秤','天蝎','射手','摩羯','水瓶','双鱼'];
+const CONSTELLATION_DATA=[
+  {stars:[[0,0],[0.28,0.12],[0.5,0.02],[0.22,-0.16]],links:[[0,1],[1,2],[1,3]]},
+  {stars:[[0,0],[0.3,0.18],[0.55,0.05],[0.32,-0.2],[0.05,-0.12]],links:[[0,1],[1,2],[1,3],[0,4]]},
+  {stars:[[0,0],[0.1,0.35],[0.3,0.2],[0.12,-0.3],[0.32,-0.18]],links:[[0,1],[1,2],[0,3],[3,4]]},
+  {stars:[[0,0],[0.25,0.1],[0.4,-0.05],[0.18,-0.18],[-0.05,-0.08]],links:[[0,1],[1,2],[0,3],[0,4]]},
+  {stars:[[0,0],[0.3,0.22],[0.55,0.1],[0.3,-0.15],[0.05,-0.25]],links:[[0,1],[1,2],[1,3],[3,4]]},
+  {stars:[[0,0],[0.25,0.15],[0.45,0.0],[0.28,-0.2],[0.0,-0.15]],links:[[0,1],[1,2],[2,3],[0,4]]},
+  {stars:[[0,0],[0.28,0.1],[0.42,-0.08],[0.15,-0.18],[-0.08,-0.05]],links:[[0,1],[1,2],[0,3],[0,4]]},
+  {stars:[[0,0],[0.2,0.25],[0.4,0.12],[0.35,-0.15],[0.15,-0.35],[-0.05,-0.2]],links:[[0,1],[1,2],[2,3],[3,4],[4,5]]},
+  {stars:[[0,0],[0.28,0.2],[0.5,0.05],[0.3,-0.18],[0.05,-0.1]],links:[[0,1],[1,2],[1,3],[0,4]]},
+  {stars:[[0,0],[0.26,0.14],[0.44,-0.02],[0.22,-0.2],[-0.04,-0.1]],links:[[0,1],[1,2],[0,3],[0,4]]},
+  {stars:[[0,0],[0.24,0.18],[0.42,0.02],[0.2,-0.16],[0.0,-0.05]],links:[[0,1],[1,2],[2,3],[0,4]]},
+  {stars:[[0,0],[0.22,0.2],[0.4,-0.02],[0.18,-0.22],[-0.08,-0.08]],links:[[0,1],[1,2],[2,3],[0,4]]}
+];
+const constellations=new THREE.Group();
+{
+  const CR=300,cPos=[],cCol=[],cSize=[],lPos=[];
+  const labelTex=text=>{
+    const cv=document.createElement('canvas');cv.width=256;cv.height=80;
+    const ctx=cv.getContext('2d');ctx.clearRect(0,0,256,80);
+    ctx.font='600 34px "Microsoft YaHei","Cormorant Garamond",serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillStyle='rgba(190,210,255,0.88)';
+    ctx.fillText(text,128,40);
+    const t=new THREE.CanvasTexture(cv);t.anisotropy=4;return t;
+  };
+  CONSTELLATION_DATA.forEach((c,ci)=>{
+    const theta=ci/12*TAU+0.2, el=0.45+0.16*Math.sin(ci*1.7);
+    for(const s of c.stars){
+      const th=theta+s[0]*0.22, e=el+s[1]*0.15;
+      cPos.push(Math.cos(e)*Math.cos(th)*CR,Math.sin(e)*CR,Math.cos(e)*Math.sin(th)*CR);
+      cCol.push(0.90,0.94,1.00);
+      cSize.push(s===c.stars[0]?3.6:2.6);
+    }
+    for(const L of c.links){
+      const A=c.stars[L[0]],B=c.stars[L[1]];
+      const pa=[theta+A[0]*0.22,el+A[1]*0.15],pb=[theta+B[0]*0.22,el+B[1]*0.15];
+      lPos.push(Math.cos(pa[1])*Math.cos(pa[0])*CR,Math.sin(pa[1])*CR,Math.cos(pa[1])*Math.sin(pa[0])*CR);
+      lPos.push(Math.cos(pb[1])*Math.cos(pb[0])*CR,Math.sin(pb[1])*CR,Math.cos(pb[1])*Math.sin(pb[0])*CR);
+    }
+    /* 名称标注：浮在星座中心外侧天幕上 */
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:labelTex(CONSTELLATION_NAMES[ci]),transparent:true,depthWrite:false,opacity:0.9,sizeAttenuation:false}));
+    sp.position.set(Math.cos(el)*Math.cos(theta)*CR,Math.sin(el)*CR,Math.cos(el)*Math.sin(theta)*CR);
+    sp.scale.set(0.18,0.056,1);
+    constellations.add(sp);
+  });
+  const cg=new THREE.BufferGeometry();
+  cg.setAttribute('position',new THREE.Float32BufferAttribute(cPos,3));
+  cg.setAttribute('aSize',new THREE.Float32BufferAttribute(cSize,1));
+  cg.setAttribute('aColor',new THREE.Float32BufferAttribute(cCol,3));
+  const cStars=new THREE.Points(cg,starMat);
+  const lg=new THREE.BufferGeometry();
+  lg.setAttribute('position',new THREE.Float32BufferAttribute(lPos,3));
+  const lMat=new THREE.LineBasicMaterial({color:0x9fb8e8,transparent:true,opacity:0.45,depthWrite:false});
+  const lines=new THREE.LineSegments(lg,lMat);
+  constellations.add(cStars,lines);
+}
+scene.add(constellations);
 
 /* ===== 山河四季：程序化风光背景（天空 / 层叠远山 / 柔云），主题1启用 ===== */
 
@@ -5439,6 +5540,7 @@ function applyTheme(t){
   auroraHalo.visible=night;auroraRibbon.visible=night;horizonHalo.visible=night;
   for(const m of auroraMeshes)m.visible=night;
   underGlow.visible=night;
+  constellations.visible=night;
   bgGroup.visible=!night;
 }
 const clock=new THREE.Clock();
