@@ -160,10 +160,11 @@
     font-size:12px;letter-spacing:.12em;padding:8px 14px;cursor:pointer}
   #tMenu button:hover{color:var(--ink);background:rgba(216,184,120,.07)}
   #tMenu button.on{color:var(--gold)}
-  #ecoReset{position:fixed;top:144px;right:40px;z-index:5;appearance:none;background:rgba(8,10,14,.52);
+  #ecoTools{position:fixed;top:144px;right:40px;z-index:5;display:flex;flex-direction:column;gap:7px;align-items:flex-end}
+  #ecoTools button{appearance:none;background:rgba(8,10,14,.52);
     border:1px solid rgba(216,184,120,.22);color:var(--dim);font-size:11px;letter-spacing:.12em;
     padding:7px 12px;border-radius:2px;cursor:pointer;opacity:.85;user-select:none}
-  #ecoReset:hover{color:var(--gold);opacity:1}
+  #ecoTools button:hover{color:var(--gold);opacity:1}
   /* 开放摆件：左侧道具库 + 选中操作条 */
   #propBox{position:fixed;left:40px;top:96px;z-index:5;display:flex;flex-direction:column;gap:7px;
     padding:10px 12px;border:1px solid rgba(216,184,120,.22);border-radius:2px;
@@ -202,7 +203,7 @@
     #music{top:18px;right:16px;gap:9px;padding:7px 9px}
     #music .meta{display:none}#music .vol{display:none}#music .sep{display:none}
     #paused{top:66px;right:18px}
-    #ecoReset{top:144px;right:16px}
+    #ecoTools{top:144px;right:16px}
   }
   @media (max-width:640px){
     #quality{top:70px;right:16px}#theme{top:96px;right:16px}
@@ -348,7 +349,12 @@
     <button type="button" data-t="1">山河四季</button>
   </div>
 </div>
-<button id="ecoReset" type="button" title="清空地块肥力、树龄与年份进度，回到初始田园">重置田园</button>
+<div id="ecoTools">
+  <button id="ecoExport" type="button" title="把田园进度导出为 JSON 文件备份">导出存档</button>
+  <button id="ecoImport" type="button" title="从 JSON 存档文件恢复进度">导入存档</button>
+  <button id="ecoReset" type="button" title="清空地块肥力、树龄与年份进度，回到初始田园">重置田园</button>
+</div>
+<input type="file" id="ecoImportFile" accept="application/json,.json" hidden>
 <audio id="mAudio" preload="none"></audio>
 <div id="loader"><div class="ring"></div><p>星盘转动中</p></div>
 <div id="fallback">三维引擎加载失败<br>请检查网络后刷新页面</div>
@@ -1729,11 +1735,55 @@ placeLandmark(buildRuin(),4,LM_ANGLES[4],14.4);
 /* ===== 外环分区骨架：宅院·菜畦·果林·林缘·后山·水塘 六区段，篱笆/树行/土路/岸石过渡 ===== */
 /* ===== M2 生态模拟层：地块状态机 / 树龄年周期 / 丰茂度；数据可序列化并本地存档跨年延续 ===== */
 const ECO_KEY='sq_eco_v1';
+const ECO_BAK=ECO_KEY+'_bak';
+const ECO_VER=1;
 let _savedAngle=null;
+/* ===== 持久化层：本地双槽轮换 + 版本号 + 导出/导入；上层 Eco 只调接口，不直接碰 localStorage ===== */
+const persist={
+  _read(k){ try{const s=localStorage.getItem(k);return s?JSON.parse(s):null;}catch(e){return null;} },
+  saveData(obj){
+    let payload;
+    try{ payload=JSON.stringify(Object.assign({_v:ECO_VER,savedAt:Date.now()},obj)); }catch(e){ return false; }
+    try{
+      /* 先把当前主槽内容轮换进备份槽，再写主槽；主槽损坏时可回退备份 */
+      const prev=localStorage.getItem(ECO_KEY);
+      if(prev)localStorage.setItem(ECO_BAK,prev);
+      localStorage.setItem(ECO_KEY,payload);
+      return true;
+    }catch(e){ return false; }
+  },
+  loadData(){
+    const main=this._read(ECO_KEY);
+    if(main&&typeof main==='object')return main;
+    const bak=this._read(ECO_BAK);   /* 主槽解析失败/为空，回退备份槽 */
+    if(bak&&typeof bak==='object')return bak;
+    return null;
+  },
+  clear(){ try{localStorage.removeItem(ECO_KEY);}catch(e){} try{localStorage.removeItem(ECO_BAK);}catch(e){} },
+  exportFile(obj){
+    let s; try{ s=JSON.stringify(Object.assign({_v:ECO_VER,exportedAt:Date.now()},obj),null,2); }catch(e){ return false; }
+    const blob=new Blob([s],{type:'application/json'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    const stamp=new Date().toISOString().slice(0,10);
+    a.href=url;a.download='seasons-wheel-save-'+stamp+'.json';
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+    setTimeout(()=>URL.revokeObjectURL(url),800);
+    return true;
+  },
+  importFile(file){
+    return new Promise((resolve)=>{
+      const r=new FileReader();
+      r.onload=()=>{ let d=null; try{d=JSON.parse(r.result);}catch(e){} resolve(d); };
+      r.onerror=()=>resolve(null);
+      r.readAsText(file);
+    });
+  }
+};
 const Eco={
-  year:0,richness:0,plots:[],trees:[],firewood:1,villagers:[],props:[],dayT:null,_saveT:0,_lastSeason:0,
+  year:0,richness:0,plots:[],trees:[],firewood:1,villagers:[],props:[],fauna:[],carrying:0,dayT:null,workBonus:0,pruneBonus:0,_saveT:0,_lastSeason:0,
   load(){
-    let raw=null;try{raw=JSON.parse(localStorage.getItem(ECO_KEY)||'null');}catch(e){}
+    const raw=persist.loadData();
     if(raw&&typeof raw==='object'){
       this.year=raw.year||0;this.richness=raw.richness||0;
       this.plots=Array.isArray(raw.plots)?raw.plots:[];
@@ -1741,23 +1791,51 @@ const Eco={
       this.firewood=typeof raw.firewood==='number'?raw.firewood:1;
       this.villagers=Array.isArray(raw.villagers)?raw.villagers:[];
       this.props=Array.isArray(raw.props)?raw.props:[];
+      this.fauna=Array.isArray(raw.fauna)?raw.fauna:[];
+      this.carrying=typeof raw.carrying==='number'?raw.carrying:0;
+      this.workBonus=typeof raw.workBonus==='number'?raw.workBonus:0;
+      this.pruneBonus=typeof raw.pruneBonus==='number'?raw.pruneBonus:0;
       this.dayT=typeof raw.dayT==='number'&&raw.dayT>=0&&raw.dayT<=1?raw.dayT:null;
       if(typeof raw.totalAngle==='number')_savedAngle=raw.totalAngle;
     }
   },
+  /* 纯数据序列化：只存台账数值，不存 mesh/材质引用，刷新后由台账重建场景 */
+  _serialize(){
+    return {
+      totalAngle:totalAngle,year:this.year,richness:this.richness,firewood:this.firewood,
+      workBonus:this.workBonus,pruneBonus:this.pruneBonus,
+      carrying:this.carrying,fauna:this.fauna,
+      villagers:this.villagers,
+      plots:this.plots.map(p=>({id:p.id,ang:p.ang,rad:p.rad,fert:p.fert,crop:p.crop,stage:p.stage,rest:p.rest,seed:p.seed})),
+      trees:this.trees.map(t=>({id:t.id,age:t.age,stage:t.stage,seed:t.seed})),
+      props:this.props,dayT:this.dayT
+    };
+  },
   save(){
     this.dayT=dayT;
-    try{
-      localStorage.setItem(ECO_KEY,JSON.stringify({
-        totalAngle:totalAngle,year:this.year,richness:this.richness,firewood:this.firewood,
-        villagers:this.villagers,
-        plots:this.plots.map(p=>({id:p.id,ang:p.ang,rad:p.rad,fert:p.fert,crop:p.crop,stage:p.stage,rest:p.rest,seed:p.seed})),
-        trees:this.trees.map(t=>({id:t.id,age:t.age,seed:t.seed})),
-        props:this.props,dayT:this.dayT
-      }));
-    }catch(e){}
+    persist.saveData(this._serialize());
   },
-  reset(){try{localStorage.removeItem(ECO_KEY);}catch(e){}this.plots=[];this.trees=[];this.year=0;this.richness=0;this.firewood=1;this.villagers=[];this.props=[];this.dayT=null;},
+  exportSave(){ return persist.exportFile(this._serialize()); },
+  async importSave(file){
+    const raw=await persist.importFile(file);
+    if(!raw||typeof raw!=='object')return false;
+    /* 兼容回填：字段判空回退默认值，不破坏已有结构 */
+    this.year=raw.year||0;this.richness=raw.richness||0;
+    this.plots=Array.isArray(raw.plots)?raw.plots:[];
+    this.trees=Array.isArray(raw.trees)?raw.trees:[];
+    this.firewood=typeof raw.firewood==='number'?raw.firewood:1;
+    this.villagers=Array.isArray(raw.villagers)?raw.villagers:[];
+    this.props=Array.isArray(raw.props)?raw.props:[];
+    this.fauna=Array.isArray(raw.fauna)?raw.fauna:[];
+    this.carrying=typeof raw.carrying==='number'?raw.carrying:0;
+    this.workBonus=typeof raw.workBonus==='number'?raw.workBonus:0;
+    this.pruneBonus=typeof raw.pruneBonus==='number'?raw.pruneBonus:0;
+    this.dayT=typeof raw.dayT==='number'&&raw.dayT>=0&&raw.dayT<=1?raw.dayT:null;
+    if(typeof raw.totalAngle==='number')_savedAngle=raw.totalAngle;
+    persist.saveData(this._serialize());
+    return true;
+  },
+  reset(){persist.clear();this.plots=[];this.trees=[];this.year=0;this.richness=0;this.firewood=1;this.villagers=[];this.props=[];this.fauna=[];this.carrying=0;this.workBonus=0;this.pruneBonus=0;this.dayT=null;},
   addPlot(ang,rad,seed){
     let p=this.plots.find(x=>x.seed===seed);
     if(!p){
@@ -1770,9 +1848,21 @@ const Eco={
   },
   addTree(seed){
     let t=this.trees.find(x=>x.seed===seed);
-    if(!t){t={id:this.trees.length,age:1,seed,mesh:null,baseScale:1};this.trees.push(t);}
+    if(!t){t={id:this.trees.length,age:1,stage:'young',seed,mesh:null,baseScale:1};this.trees.push(t);}
     t.mesh=null;t.baseScale=1;
+    if(typeof t.stage!=='string')t.stage=this.treeStage(t.age);
     return t;
+  },
+  /* 树龄段：幼树—成树—老树—枯衰（dead 移除更新在批次细化，本轮保留景观树不砍伐） */
+  treeStage(age){return age<=2?'young':age===3?'adult':age===4?'old':'wilt';},
+  /* 植物生命周期场景对齐：按台账阶段调整树体冠幅；作物残茬/重播由 plots 台账与农人回写驱动 */
+  syncFloraScene(){
+    for(const t of this.trees){
+      t.age=Math.min(5,1+this.year);
+      t.stage=this.treeStage(t.age);
+      const f={young:0.88,adult:1.0,old:0.94,wilt:0.86}[t.stage]||1;
+      if(t.mesh)t.mesh.scale.setScalar(t.baseScale*f);
+    }
   },
   /* 季节→地块阶段：1春播芽 2夏长 3秋熟 4冬休；stage 0播种 1发芽 2生长 3成熟 4休耕 */
   _stageFor(season,p){
@@ -1783,7 +1873,12 @@ const Eco={
   },
   update(rev,season,dt){
     this.year=rev;
-    this.richness=Math.min(1,rev/5);
+    this.workBonus=Math.min(0.3,this.workBonus||0);
+    this.pruneBonus=Math.min(0.25,this.pruneBonus||0);
+    this.richness=Math.min(1,rev/5+this.workBonus);
+    /* 承载力：丰茂度 + 地块平均肥力推算，决定 flora/fauna 种群上限（批次二动物侧接入） */
+    const avgFert=this.plots.length?this.plots.reduce((a,p)=>a+(p.fert||0),0)/this.plots.length:0.4;
+    this.carrying=Math.min(1,this.richness*0.6+avgFert*0.4);
     /* 肥力按季节切换步进：休耕养地回升，生长季被消耗缓慢退化（M3 劳作回写后由 worked 加速） */
     if(season!==this._lastSeason){
       this._lastSeason=season;
@@ -1803,14 +1898,10 @@ const Eco={
         p.group.visible=p.stage!==4||p.fert>0.3;
       }
     }
-    for(const t of this.trees){
-      t.age=Math.min(5,1+rev);
-      const ageF=t.age/5;
-      if(t.mesh)t.mesh.scale.setScalar(t.baseScale*(0.82+0.18*ageF));
-    }
+    this.syncFloraScene();
     /* 果林果实：仅秋季成熟显现；挂果比例随跨年丰茂度增减 */
     const fn=fruitMeshes.length;
-    for(let i=0;i<fn;i++){const fr=fruitMeshes[i];fr.visible=(season===3)&&(fn===0||i/fn<Math.max(0.35,this.richness));}
+    for(let i=0;i<fn;i++){const fr=fruitMeshes[i];fr.visible=(season===3)&&(fn===0||i/fn<Math.max(0.35,this.richness+(this.pruneBonus||0)));}
     /* 丰茂度表现挂钩：草高与花丛体量随丰茂度轻微起伏（不增减实例数） */
     const rm=this.richness;
     if(typeof grass!=='undefined')grass.scale.y=0.85+0.30*rm;
@@ -2105,6 +2196,28 @@ ZONE_BORDERS.forEach((ba,i)=>{
   }
 })();
 
+/* 山地加密：高坡针叶疏林 + 坡甸草丛 + 坡脚碎石滩，分层错落地铺满坡腰山脊 */
+(function mountainDenseScatter(){
+  const NT=pc(16,10);
+  for(let i=0;i<NT;i++){
+    const a=Math.random()*TAU;
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    zoneTree(a,rndRange(20.0,26.5),rndRange(1.5,2.4),'tree',true);
+  }
+  const NG=pc(22,13);
+  for(let i=0;i<NG;i++){
+    const a=Math.random()*TAU;
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    zoneTree(a,rndRange(17.0,27.0),rndRange(0.8,1.3),'bush',true);
+  }
+  const NR=pc(16,10);
+  for(let i=0;i<NR;i++){
+    const a=Math.random()*TAU;
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    zoneRock(a,rndRange(16.0,28.0),rndRange(0.16,0.30));
+  }
+})();
+
 /* ===== 四季附属件：瓜棚(春夏) / 晒谷挂串(秋) / 冬挂串冰棱，随季节权重显隐 ===== */
 const seasonProps=[];
 function _propPlace(g,ang,rad){
@@ -2323,10 +2436,16 @@ const farmLegGeo=new THREE.CylinderGeometry(0.032,0.036,0.22,5);
 const farmShoeGeo=new THREE.BoxGeometry(0.07,0.05,0.11);
 const farmHandGeo=new THREE.SphereGeometry(0.03,6,5);
 const farmEyeGeo=new THREE.SphereGeometry(0.018,6,5);
-/* 自治任务点：菜畦地块 / 果林 / 柴堆 / 屋门歇息 */
+/* 自治任务点：菜畦地块（按生态状态分派播种/看护/除草/采收）/ 果林 / 柴堆 / 屋门歇息 */
 function farmerTasks(){
   const tasks=[];
-  for(const p of Eco.plots)tasks.push({kind:'weed',ang:p.ang,rad:p.rad,plot:p});
+  for(const p of Eco.plots){
+    let kind='weed';
+    if(p.stage===3)kind='harvest';          /* 成熟优先采收 */
+    else if(p.stage===4)kind='sow';         /* 休耕优先播种 */
+    else if(p.stage===2&&p.fert<0.4)kind='tend'; /* 生长季弱苗看护 */
+    tasks.push({kind,ang:p.ang,rad:p.rad,plot:p});
+  }
   /* 果林三株：由内向外疏落分布 */
   for(let i=0;i<3;i++)tasks.push({kind:'prune',ang:1.57+(i-1)*0.21,rad:14.0+i*0.7});
   /* 两处柴堆 + 塘边修枝，覆盖整条外环耕作带 */
@@ -2334,11 +2453,16 @@ function farmerTasks(){
   tasks.push({kind:'chop',ang:0.50,rad:14.2});
   tasks.push({kind:'prune',ang:5.50,rad:14.0});
   tasks.push({kind:'rest',ang:3.66,rad:13.6});
+  /* 硬边界：任务点全部限定在外环耕作带 rad∈[12.5,16]，不进入中央主转盘 */
+  for(const tk of tasks)tk.rad=Math.max(12.5,Math.min(16,tk.rad));
   return tasks;
 }
-/* 季节任务偏好：春播、夏锄、秋收、冬樵 */
+/* 季节任务偏好：春播、夏锄与看护、秋收、冬樵 */
 const TASK_PREF={
   weed:[0.40,0.85,0.40,0.20],
+  sow:[0.85,0.25,0.15,0.10],
+  tend:[0.20,0.70,0.30,0.10],
+  harvest:[0.10,0.15,0.85,0.10],
   prune:[0.30,0.30,0.55,0.50],
   chop:[0.20,0.20,0.40,0.90],
   rest:[0.30,0.30,0.30,0.30]
@@ -2348,7 +2472,13 @@ function scoreTask(tk,farmer,season){
   const dx=Math.cos(tk.ang)*tk.rad-farmer.position.x;
   const dz=Math.sin(tk.ang)*tk.rad-farmer.position.z;
   s-=Math.hypot(dx,dz)*0.045;
-  if(tk.plot&&tk.plot.fert<0.35)s+=0.25;
+  if(tk.plot){
+    if(tk.kind==='weed'&&tk.plot.fert<0.35)s+=0.25;
+    if(tk.kind==='harvest')s+=0.30;       /* 成熟作物优先采收 */
+    if(tk.kind==='sow')s+=0.25;          /* 休耕地优先播种 */
+    if(tk.kind==='tend')s+=0.15;
+  }
+  if(tk.kind==='chop'&&Eco.firewood<0.7)s+=0.20;  /* 柴堆偏低优先砍柴 */
   return s;
 }
 function makeFarmer(ang,rad,idx){
@@ -2502,13 +2632,30 @@ function syncLifeScene(){
     if(!exist)createGrave(v.x,v.z);
   }
 }
-/* 劳作轻量回写：除草回升肥力、砍柴缩减柴堆余量（L3 反馈到生态层） */
+/* 劳作多点回写：播种/除草/看护/采收/修剪/砍柴，作用于外环地块、果林挂果与丰茂度（不进中央主转盘） */
 function workBackwrite(task,farmer){
-  if(task.plot&&task.kind==='weed')task.plot.fert=Math.min(1,task.plot.fert+0.04);
-  if(task.kind==='chop'){
-    Eco.firewood=Math.max(0.4,Eco.firewood-0.04);
-    const fw=Eco.firewood;
-    if(firewoodPile)firewoodPile.scale.set(fw,fw*0.86,fw);
+  const p=task.plot;
+  switch(task.kind){
+    case 'sow':   /* 播种：清残茬、地块入播种态，肥力托底 */
+      if(p){p.stage=0;p.rest=0;p.fert=Math.max(0.35,p.fert);}
+      break;
+    case 'weed':  /* 除草：肥力回升 */
+      if(p)p.fert=Math.min(1,p.fert+0.04);
+      break;
+    case 'tend':  /* 看护：弱苗健壮度小幅回升 */
+      if(p)p.fert=Math.min(1,p.fert+0.02);
+      break;
+    case 'harvest': /* 采收：地块转休耕留残茬，丰茂度/存粮缓慢累计 */
+      if(p){p.stage=4;p.rest=1;p.fert=Math.max(0.25,p.fert-0.05);}
+      Eco.workBonus=Math.min(0.3,(Eco.workBonus||0)+0.02);
+      break;
+    case 'prune': /* 修剪：提升果林挂果比例 */
+      Eco.pruneBonus=Math.min(0.25,(Eco.pruneBonus||0)+0.01);
+      break;
+    case 'chop':  /* 砍柴：柴堆余量减小（仅取柴堆，不砍台账成树） */
+      Eco.firewood=Math.max(0.4,Eco.firewood-0.04);
+      if(firewoodPile)firewoodPile.scale.set(Eco.firewood,Eco.firewood*0.86,Eco.firewood);
+      break;
   }
   if(farmer)bumpVillager(farmer);
 }
@@ -2524,7 +2671,7 @@ function farmersUpdate(t,dt,season){
     const kind=(u.task&&(u.state==='work'||u.state==='move'))?u.task.kind:null;
     u.hoe.visible=kind==='weed';
     u.axe.visible=kind==='chop';
-    u.basket.visible=kind==='prune';
+    u.basket.visible=kind==='prune'||kind==='harvest';
     if(isChild){u.hoe.visible=u.axe.visible=u.basket.visible=false;}
     /* 老人：灰白须发、帽檐转灰、体态微弓 */
     u.beard.visible=isOld;
@@ -2569,7 +2716,24 @@ function farmersUpdate(t,dt,season){
       u.workT+=dt;u.workAcc+=dt;
       const kind=u.task?u.task.kind:'weed';
       const swing=Math.sin(u.workT*6);
-      if(kind==='prune'){
+      if(kind==='sow'){
+        /* 播种：半蹲前倾，双臂前伸撒种 */
+        u.body.rotation.x=0.42+Math.sin(u.workT*5)*0.06;
+        u.head.position.set(0.05,0.70,0);u.head.rotation.y=0;
+        u.armL.rotation.x=0.9+Math.sin(u.workT*5)*0.35;
+        u.armR.rotation.x=0.9-Math.sin(u.workT*5)*0.35;
+      }else if(kind==='tend'){
+        /* 看护：俯身扶苗，双臂轻压苗垄 */
+        u.body.rotation.x=0.30+Math.sin(u.workT*3)*0.05;
+        u.head.position.set(0.05,0.72,0);u.head.rotation.y=0.1;
+        u.armL.rotation.x=0.7;u.armR.rotation.x=0.7;
+      }else if(kind==='harvest'){
+        /* 采收：弯腰摘果入篮，双臂交替抬起 */
+        const pick=Math.sin(u.workT*5);
+        u.body.rotation.x=0.40+pick*0.06;
+        u.head.position.set(0.06,0.71,0);u.head.rotation.y=0.2;
+        u.armL.rotation.x=0.8+pick*0.5;u.armR.rotation.x=0.8-pick*0.5;
+      }else if(kind==='prune'){
         /* 修剪：直立侧身，双臂上举剪枝 */
         u.body.rotation.x=0.12;
         u.head.position.set(0,0.78,0);u.head.rotation.y=0.3;
@@ -6794,6 +6958,21 @@ if(ecoResetBtn)ecoResetBtn.addEventListener('click',()=>{
     Eco.reset();
     location.reload();
   }
+});
+const ecoExportBtn=document.getElementById('ecoExport');
+const ecoImportBtn=document.getElementById('ecoImport');
+const ecoImportFile=document.getElementById('ecoImportFile');
+if(ecoExportBtn)ecoExportBtn.addEventListener('click',()=>{ Eco.exportSave(); });
+if(ecoImportBtn&&ecoImportFile)ecoImportBtn.addEventListener('click',()=>ecoImportFile.click());
+if(ecoImportFile)ecoImportFile.addEventListener('change',async()=>{
+  const f=ecoImportFile.files&&ecoImportFile.files[0];
+  if(!f)return;
+  if(confirm('导入将覆盖当前本地田园进度，建议先导出备份。是否继续？')){
+    const ok=await Eco.importSave(f);
+    if(!ok)alert('存档文件无法识别，未改动当前进度。');
+    location.reload();
+  }
+  ecoImportFile.value='';
 });
 /* 摆件面板：选件进入放置模式；操作条旋转 / 删除 / 完成 */
 const propBox=document.getElementById('propBox');
