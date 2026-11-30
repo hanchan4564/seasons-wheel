@@ -350,7 +350,7 @@
   </div>
 </div>
 <div id="ecoTools">
-  <button id="aiToggle" type="button" title="可选 AI 对话增强：关闭时纯本地台词；接通后端代理前不生效">AI 对话 · 关</button>
+  <button id="aiToggle" type="button" title="可选 AI 对话增强：关闭时纯本地台词；首次开启会让你粘贴代理地址（不含密钥，仅存本机），未接通或失败自动回退本地台词">AI 对话 · 关</button>
   <button id="ecoExport" type="button" title="把田园进度导出为 JSON 文件备份">导出存档</button>
   <button id="ecoImport" type="button" title="从 JSON 存档文件恢复进度">导入存档</button>
   <button id="ecoReset" type="button" title="清空地块肥力、树龄与年份进度，回到初始田园">重置田园</button>
@@ -3074,11 +3074,23 @@ function pickNpcLine(u,season,rev){
    未接入、无网、超时、报错、返回空一律回退本地台词池与默认性格。
    代理端点部署后填入 AI.endpoint；endpoint 为公开代理地址，不含密钥。 */
 const AI={
-  KEY:'sq_ai',endpoint:null,enabled:false,
+  KEY:'sq_ai',ENDPOINT_KEY:'sq_ai_endpoint',endpoint:null,enabled:false,
   _LINE_TTL:30000,_TRAIT_TTL:600000,_TIMEOUT:5000,_MAX_LINE:40,
   _lineCache:new Map(),_traitCache:null,
-  init(){try{this.enabled=localStorage.getItem(this.KEY)==='1';}catch(e){this.enabled=false;}},
-  setEnabled(on){this.enabled=!!on;try{localStorage.setItem(this.KEY,this.enabled?'1':'0');}catch(e){}if(!this.enabled)this.endpoint=null;},
+  init(){
+    try{this.enabled=localStorage.getItem(this.KEY)==='1';}catch(e){this.enabled=false;}
+    try{this.endpoint=localStorage.getItem(this.ENDPOINT_KEY)||null;}catch(e){this.endpoint=null;}
+    /* 临时联调：?proxy=<url> 覆盖，不写入本地 */
+    try{const p=new URLSearchParams(location.search).get('proxy');if(p)this.endpoint=p;}catch(e){}
+  },
+  setEndpoint(url){
+    const v=typeof url==='string'?url.trim():'';
+    if(v&&!/^https?:\/\/.+/.test(v))return false;
+    this.endpoint=v||null;
+    try{if(v)localStorage.setItem(this.ENDPOINT_KEY,v);else localStorage.removeItem(this.ENDPOINT_KEY);}catch(e){}
+    return true;
+  },
+  setEnabled(on){this.enabled=!!on;try{localStorage.setItem(this.KEY,this.enabled?'1':'0');}catch(e){}},
   _fallbackLine(u,season,rev){return pickNpcLine(u,season,rev);},
   /* 白名单情境包：只抽台词必需的虚拟标签，不带 mesh/seed/台账全量/设备标识 */
   _context(u,season,rev){
@@ -7318,7 +7330,18 @@ const ecoImportBtn=document.getElementById('ecoImport');
 const ecoImportFile=document.getElementById('ecoImportFile');
 const aiToggleBtn=document.getElementById('aiToggle');
 function _refreshAiLabel(){if(aiToggleBtn)aiToggleBtn.textContent='AI 对话 · '+(AI.enabled?'开':'关');}
-if(aiToggleBtn){_refreshAiLabel();aiToggleBtn.addEventListener('click',()=>{AI.setEnabled(!AI.enabled);_refreshAiLabel();if(!AI.enabled)AI.endpoint=null;});}
+if(aiToggleBtn){
+  _refreshAiLabel();
+  aiToggleBtn.addEventListener('click',()=>{
+    if(AI.enabled){AI.setEnabled(false);_refreshAiLabel();return;}
+    if(!AI.endpoint){
+      const url=prompt('请粘贴代理地址（形如 http://localhost:8124/chat 或 https://<worker>.workers.dev/chat）；地址不含密钥，仅保存在本机。取消则保持关闭。','');
+      if(url===null)return;
+      if(!AI.setEndpoint(url)){alert('地址格式无效，需以 http:// 或 https:// 开头。');return;}
+    }
+    AI.setEnabled(true);_refreshAiLabel();
+  });
+}
 if(ecoExportBtn)ecoExportBtn.addEventListener('click',()=>{ Eco.exportSave(); });
 if(ecoImportBtn&&ecoImportFile)ecoImportBtn.addEventListener('click',()=>ecoImportFile.click());
 if(ecoImportFile)ecoImportFile.addEventListener('change',async()=>{
