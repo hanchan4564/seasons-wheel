@@ -1245,10 +1245,11 @@ for(let i=0;i<FOL_N;i++){
   const inGap=LM_ANGLES.some(la=>_angDist(ang,la)<0.34);
   if(inGap && rad<17.0 && (kind==='tree'||kind==='bush')) continue;
   const px=Math.cos(ang)*rad,pz=Math.sin(ang)*rad;
+  const gy=rad>=16.5?Math.max(0.02,mtnHeightAt(px,pz)-0.06):0.02;
   const seed=Math.random()*TAU;
   let m;
   m=makeTree3D(h,seed,kind);
-  m.position.set(px,0.02,pz);
+  m.position.set(px,gy,pz);
   m.userData.is3D=true;
   m.userData.seed=seed;
   m.userData.amp=kind==='grass'?rndRange(0.06,0.10):rndRange(0.030,0.052);
@@ -1258,7 +1259,7 @@ for(let i=0;i<FOL_N;i++){
   m.userData.warm=rndRange(-0.05,0.07);
   const sh=new THREE.Mesh(shadowGeo,shadowMat);
   const sr=h*0.55;
-  sh.position.set(px,0.015,pz);
+  sh.position.set(px,gy+0.015,pz);
   sh.scale.set(sr,1,sr*0.8);
   bgGroup.add(sh);
   bgGroup.add(m);bgFoliage.push(m);
@@ -1270,14 +1271,15 @@ for(let i=0;i<BELT_N;i++){
   const rad=rndRange(18.0,21.5);
   const h=rndRange(1.5,2.3);
   const px=Math.cos(ang)*rad,pz=Math.sin(ang)*rad;
+  const gy=Math.max(0.02,mtnHeightAt(px,pz)-0.06);
   const seed=Math.random()*TAU;
   const m=makeTree3D(h,seed,'bush');
-  m.position.set(px,0.02,pz);
+  m.position.set(px,gy,pz);
   m.userData.is3D=true;m.userData.seed=seed;m.userData.amp=rndRange(0.030,0.052);
   m.userData.far=true;m.userData.kind='bush';m.userData.op=1;m.userData.ang=ang;
   m.userData.px=px;m.userData.pz=pz;m.userData.v=rndRange(0.86,1.10);m.userData.warm=rndRange(-0.05,0.07);
   const sh=new THREE.Mesh(shadowGeo,shadowMat);
-  const sr=h*0.55;sh.position.set(px,0.015,pz);sh.scale.set(sr,1,sr*0.8);
+  const sr=h*0.55;sh.position.set(px,gy+0.015,pz);sh.scale.set(sr,1,sr*0.8);
   bgGroup.add(sh);bgGroup.add(m);bgFoliage.push(m);
 }
 /* 坡腰灌丛：贴近山前缘坡脚散布矮灌，填充山前坡空白，衔接林带 */
@@ -1288,14 +1290,15 @@ for(let i=0;i<SLOPE_N;i++){
   const rad=rndRange(13.6,17.2);
   const h=rndRange(0.9,1.5);
   const px=Math.cos(ang)*rad,pz=Math.sin(ang)*rad;
+  const gy=Math.max(0.02,mtnHeightAt(px,pz)-0.06);
   const seed=Math.random()*TAU;
   const m=makeTree3D(h,seed,'bush');
-  m.position.set(px,0.02,pz);
+  m.position.set(px,gy,pz);
   m.userData.is3D=true;m.userData.seed=seed;m.userData.amp=rndRange(0.030,0.05);
   m.userData.far=false;m.userData.kind='bush';m.userData.op=1;m.userData.ang=ang;
   m.userData.px=px;m.userData.pz=pz;m.userData.v=rndRange(0.86,1.10);m.userData.warm=rndRange(-0.05,0.07);
   const sh=new THREE.Mesh(shadowGeo,shadowMat);
-  const sr=h*0.55;sh.position.set(px,0.015,pz);sh.scale.set(sr,1,sr*0.8);
+  const sr=h*0.55;sh.position.set(px,gy+0.015,pz);sh.scale.set(sr,1,sr*0.8);
   bgGroup.add(sh);bgGroup.add(m);bgFoliage.push(m);
 }
 /* 坡腰矮松：坡脚外侧疏落小乔木剪影，纳入季节染色循环（岩块散布后置到林带段） */
@@ -1303,7 +1306,7 @@ const SLOPE_PINE=pc(12,7);
 for(let i=0;i<SLOPE_PINE;i++){
   const ang=Math.random()*TAU;
   if(LM_ANGLES.some(la=>_angDist(ang,la)<0.30))continue;
-  zoneTree(ang,rndRange(15.5,18.2),rndRange(1.8,2.5),'tree',true);
+  zoneTree(ang,rndRange(15.5,18.2),rndRange(1.8,2.5),'tree',true,true);
 }
 /* 贴地草团不再单独铺片：grass.webp 根部深绿俯视会聚成暗圆斑；地面由 groundMat 季节铺色，灌丛留在主树丛中远景 */
 /* 远景缓移薄雾：柔边雾团在林带后横向漂移，增强空气透视 */
@@ -1989,18 +1992,20 @@ const zoneReedMat =new THREE.MeshLambertMaterial({color:0x5a6b3a,fog:false});
 const zoneHeadMat =new THREE.MeshLambertMaterial({color:0x8a6a44,fog:false});
 const zoneRockGeo=new THREE.IcosahedronGeometry(1,1);
 function _zp(ang,rad){return {x:Math.cos(ang)*rad,z:Math.sin(ang)*rad};}
-function zoneTree(ang,rad,h,kind,far){
+function zoneTree(ang,rad,h,kind,far,slope){
   const seed=Math.random()*TAU;
   const m=makeTree3D(h,seed,kind);
   const p=_zp(ang,rad);
-  m.position.set(p.x,0.02,p.z);
+  /* slope 模式：按坡面高度落地，根部略埋入土，避免高坡树被隆起坡体埋住；平地兜底 0.02 */
+  const gy=slope?Math.max(0.02,mtnHeightAt(p.x,p.z)-0.06):0.02;
+  m.position.set(p.x,gy,p.z);
   m.userData.is3D=true;m.userData.seed=seed;
   m.userData.amp=kind==='grass'?rndRange(0.06,0.10):rndRange(0.030,0.052);
   m.userData.far=far;m.userData.kind=kind;m.userData.op=1;m.userData.ang=ang;
   m.userData.px=p.x;m.userData.pz=p.z;
   m.userData.v=rndRange(0.86,1.10);m.userData.warm=rndRange(-0.05,0.07);
   const sh=new THREE.Mesh(shadowGeo,shadowMat);
-  const sr=h*0.55;sh.position.set(p.x,0.015,p.z);sh.scale.set(sr,1,sr*0.8);
+  const sr=h*0.55;sh.position.set(p.x,gy+0.015,p.z);sh.scale.set(sr,1,sr*0.8);
   bgGroup.add(sh);bgGroup.add(m);bgFoliage.push(m);
   return m;
 }
@@ -2022,14 +2027,16 @@ function placeFence(ang,rad,len){
   const g=buildFence(len);const p=_zp(ang,rad);
   g.position.set(p.x,0.02,p.z);g.lookAt(0,0.02,0);bgGroup.add(g);
 }
-function zoneRock(ang,rad,s){
+function zoneRock(ang,rad,s,slope){
   const rk=new THREE.Mesh(zoneRockGeo,zoneRockMat);
   const p=_zp(ang,rad);
+  const gy=slope?Math.max(0.16,mtnHeightAt(p.x,p.z)+0.03):0.16;
   rk.scale.set(s*rndRange(1,1.5),s*0.62,s);
-  rk.position.set(p.x,0.16,p.z);
+  rk.position.set(p.x,gy,p.z);
   rk.rotation.set(rndRange(0,0.5),Math.random()*TAU,rndRange(0,0.5));
   rk.castShadow=true;rk.userData.ang=ang;
   bgGroup.add(rk);
+  return rk;
 }
 function buildReed(){
   const g=new THREE.Group();
@@ -2110,7 +2117,7 @@ function buildReed(){
 (function backZone(){
   const c=0.52;
   for(let i=0;i<3;i++){
-    const m=zoneTree(c+(i-1)*0.30,18.2,rndRange(2.0,2.6),'bush',true);
+    const m=zoneTree(c+(i-1)*0.30,18.2,rndRange(2.0,2.6),'bush',true,true);
     const t=Eco.addTree(200+i);t.mesh=m;t.baseScale=m.scale.x||1;
   }
 })();
@@ -2129,7 +2136,7 @@ ZONE_BORDERS.forEach((ba,i)=>{
     const rr=inner?rndRange(20.6,21.6):rndRange(22.6,23.6);
     const kind=inner?'bush':'tree';
     const h=inner?rndRange(1.5,2.0):rndRange(2.1,2.7);
-    zoneTree(a,rr,h,kind,true);
+    zoneTree(a,rr,h,kind,true,true);
   }
 })();
 /* 坡脚散落岩块：半埋草坡，衔接山脚裸坡与林带（置于岩块几何定义之后） */
@@ -2143,41 +2150,41 @@ ZONE_BORDERS.forEach((ba,i)=>{
 })();
 /* 坡腰林线：远山前缘疏落高树，拉出竖向层次，打破光滑连片坡面 */
 (function ridgeTrees(){
-  /* 山脚林带：近坡阔叶疏落大树，rad 16.5–19.5 */
+  /* 山脚林带：近坡阔叶疏落大树，rad 16.5–19.5，贴坡落地 */
   const N=pc(14,8);
   for(let i=0;i<N;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    zoneTree(a,rndRange(16.5,19.5),rndRange(2.0,2.9),'tree',true);
+    zoneTree(a,rndRange(16.5,19.5),rndRange(2.0,2.9),'tree',true,true);
   }
 })();
 /* 高坡裸岩：山脊疏落偏大岩块，强化硬朗棱角与坡面明暗起伏 */
 (function ridgeRocks(){
-  /* 山脊碎石裸岩：高坡偏大棱角岩块，rad 25.0–28.0 */
+  /* 山脊碎石裸岩：高坡偏大棱角岩块，rad 25.0–28.0，贴坡落地 */
   const N=pc(12,7);
   for(let i=0;i<N;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    zoneRock(a,rndRange(25.0,28.0),rndRange(0.26,0.44));
+    zoneRock(a,rndRange(25.0,28.0),rndRange(0.26,0.44),true);
   }
 })();
 /* 坡腰加密：小针叶疏林 + 零散裸岩，补山体中上部空缺，坡面不再空荡平滑 */
 (function ridgeSlopeScatter(){
-  /* 山腰灌草甸：小疏树 + 零散裸岩，rad 19.5–22.5 */
+  /* 山腰灌草甸：小疏树 + 零散裸岩，rad 19.5–22.5，贴坡落地 */
   const NT=pc(14,9);
   for(let i=0;i<NT;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    zoneTree(a,rndRange(19.5,22.5),rndRange(1.6,2.3),'tree',true);
+    zoneTree(a,rndRange(19.5,22.5),rndRange(1.6,2.3),'tree',true,true);
   }
   const NR=pc(14,9);
   for(let i=0;i<NR;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    zoneRock(a,rndRange(19.5,22.5),rndRange(0.22,0.36));
+    zoneRock(a,rndRange(19.5,22.5),rndRange(0.22,0.36),true);
   }
 })();
-/* 坡腰附着：灌木与裸岩贴坡落地，不再按估算山体高度悬空抬升 */
+/* 坡腰附着：灌木与裸岩按坡面高度落地，根部埋入土，不悬空也不被坡体埋住 */
 (function ridgeShelfScatter(){
   /* 高坡疏林：细干疏落乔木 + 贴坡裸岩，rad 22.5–25.5，间距拉大 */
   const NT=pc(16,10);
@@ -2185,17 +2192,14 @@ ZONE_BORDERS.forEach((ba,i)=>{
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
     const rr=rndRange(22.5,25.5);
-    const m=zoneTree(a,rr,rndRange(1.5,2.1),'tree',true);
-    m.position.y=0.05;
+    zoneTree(a,rr,rndRange(1.5,2.1),'tree',true,true);
   }
   const NR=pc(16,10);
   for(let i=0;i<NR;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
     const rr=rndRange(22.5,25.5);
-    zoneRock(a,rr,rndRange(0.22,0.38));
-    const rk=bgGroup.children[bgGroup.children.length-1];
-    rk.position.y=0.12;
+    zoneRock(a,rr,rndRange(0.22,0.38),true);
   }
 })();
 
@@ -2207,7 +2211,7 @@ ZONE_BORDERS.forEach((ba,i)=>{
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
     const rad=rndRange(18.5,22.5);
     const bush=Math.random()<0.6;
-    zoneTree(a,rad,rndRange(bush?1.3:0.9,bush?2.0:1.4),bush?'bush':'tree',true);
+    zoneTree(a,rad,rndRange(bush?1.3:0.9,bush?2.0:1.4),bush?'bush':'tree',true,true);
   }
   const critBody=new THREE.CapsuleGeometry(0.09,0.16,3,6);
   const critHead=new THREE.SphereGeometry(0.07,8,6);
@@ -2218,13 +2222,14 @@ ZONE_BORDERS.forEach((ba,i)=>{
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
     const rad=rndRange(17.5,20.0);
+    const cx=Math.cos(a)*rad,cz=Math.sin(a)*rad;
     const g=new THREE.Group();
     const body=new THREE.Mesh(critBody,critMat);body.rotation.x=Math.PI/2;
     const head=new THREE.Mesh(critHead,critMat);head.position.set(0,0.06,0.13);
     const e1=new THREE.Mesh(critEar,critMat);e1.position.set(0.04,0.14,0.13);
     const e2=new THREE.Mesh(critEar,critMat);e2.position.set(-0.04,0.14,0.13);
     g.add(body,head,e1,e2);
-    g.position.set(Math.cos(a)*rad,0.06,Math.sin(a)*rad);
+    g.position.set(cx,Math.max(0.06,mtnHeightAt(cx,cz)),cz);
     g.rotation.y=a+Math.PI/2;
     g.userData={ang:a,rad:rad,seed:Math.random()*TAU,kind:'critter'};
     bgGroup.add(g);
@@ -2233,24 +2238,24 @@ ZONE_BORDERS.forEach((ba,i)=>{
 
 /* 山地加密：高坡针叶疏林 + 坡甸草丛 + 坡脚碎石滩，分层错落地铺满坡腰山脊 */
 (function mountainDenseScatter(){
-  /* 高坡疏林补树 / 坡甸灌草 / 山脊碎石滩，各归其高度带 */
+  /* 高坡疏林补树 / 坡甸灌草 / 山脊碎石滩，各归其高度带，全部贴坡落地 */
   const NT=pc(16,10);
   for(let i=0;i<NT;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    zoneTree(a,rndRange(22.5,25.5),rndRange(1.5,2.4),'tree',true);
+    zoneTree(a,rndRange(22.5,25.5),rndRange(1.5,2.4),'tree',true,true);
   }
   const NG=pc(22,13);
   for(let i=0;i<NG;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    zoneTree(a,rndRange(19.5,22.5),rndRange(0.8,1.3),'bush',true);
+    zoneTree(a,rndRange(19.5,22.5),rndRange(0.8,1.3),'bush',true,true);
   }
   const NR=pc(16,10);
   for(let i=0;i<NR;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    zoneRock(a,rndRange(25.5,28.0),rndRange(0.16,0.30));
+    zoneRock(a,rndRange(25.5,28.0),rndRange(0.16,0.30),true);
   }
 })();
 
@@ -2325,7 +2330,7 @@ ZONE_BORDERS.forEach((ba,i)=>{
   for(let i=0;i<NH;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    zoneRock(a,rndRange(25.5,28.0),rndRange(0.12,0.22));
+    zoneRock(a,rndRange(25.5,28.0),rndRange(0.12,0.22),true);
   }
 })();
 /* 土层过渡：林缘到裸岩之间补裸露土色坡面碎斑，避免绿—灰硬切 */
@@ -2338,8 +2343,9 @@ ZONE_BORDERS.forEach((ba,i)=>{
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
     const r=rndRange(18.5,21.0);
     const x=Math.cos(a)*r,z=Math.sin(a)*r;
+    const y=Math.max(0.02,mtnHeightAt(x,z));
     const m=new THREE.Mesh(geo,mat);
-    m.position.set(x,0.02,z);
+    m.position.set(x,y+0.02,z);
     m.rotation.x=-Math.PI/2;m.rotation.z=Math.random()*TAU;
     m.scale.set(rndRange(0.8,1.6),rndRange(0.6,1.1),1);
     bgGroup.add(m);
@@ -2423,6 +2429,54 @@ function makePine3D(h,seed){
     ms.userData.seed=Math.random()*TAU;ms.userData.baseOp=mm.opacity;
     ms.userData.baseX=ms.position.x;ms.userData.baseZ=ms.position.z;ms.userData.spd=rndRange(0.03,0.07);
     bgGroup.add(ms);bgMist.push(ms);
+  }
+})();
+/* ===== 前坡定向贴坡生态：优先落在相机正前方可见扇区，分层补灌丛/疏树/孤松/裸岩，贴坡落地随季染色 ===== */
+(function frontSlopeFlora(){
+  const AC=4.19;
+  function frontAng(){return Math.random()<0.75?AC+rndRange(-1.25,1.25):Math.random()*TAU;}
+  /* 坡脚灌丛 */
+  const NB=pc(14,8);
+  for(let i=0;i<NB;i++){
+    const a=frontAng();
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    const rr=rndRange(17.8,19.6),x=Math.cos(a)*rr,z=Math.sin(a)*rr;
+    if(mtnHeightAt(x,z)<0.12)continue;
+    zoneTree(a,rr,rndRange(1.0,1.6),'bush',true,true);
+  }
+  /* 坡腰疏树 */
+  const NT=pc(10,6);
+  for(let i=0;i<NT;i++){
+    const a=frontAng();
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    const rr=rndRange(19.6,22.2),x=Math.cos(a)*rr,z=Math.sin(a)*rr;
+    if(mtnHeightAt(x,z)<0.12)continue;
+    zoneTree(a,rr,rndRange(1.5,2.2),'tree',true,true);
+  }
+  /* 高坡孤松：墨绿竖向对比，点醒高坡坡面 */
+  const NP=pc(8,5);
+  for(let i=0;i<NP;i++){
+    const a=frontAng();
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    const rr=rndRange(21.5,25.0),x=Math.cos(a)*rr,z=Math.sin(a)*rr,y=mtnHeightAt(x,z);
+    if(y<0.15)continue;
+    const h=rndRange(1.8,2.7),m=makePine3D(h,Math.random()*TAU);
+    m.position.set(x,y-0.06,z);m.rotation.y=Math.random()*TAU;
+    m.userData.is3D=true;m.userData.seed=Math.random()*TAU;m.userData.amp=rndRange(0.02,0.035);
+    m.userData.far=true;m.userData.kind='pine';m.userData.op=1;m.userData.ang=a;
+    m.userData.px=x;m.userData.pz=z;m.userData.v=rndRange(0.86,1.05);m.userData.warm=rndRange(-0.04,0.05);
+    const sh=new THREE.Mesh(shadowGeo,shadowMat);sh.position.set(x,y+0.015,z);
+    const sr=h*0.42;sh.scale.set(sr,1,sr*0.8);
+    bgGroup.add(sh);bgGroup.add(m);bgFoliage.push(m);
+  }
+  /* 坡面裸岩 */
+  const NR=pc(12,7);
+  for(let i=0;i<NR;i++){
+    const a=frontAng();
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    const rr=rndRange(19.0,25.5),x=Math.cos(a)*rr,z=Math.sin(a)*rr;
+    if(mtnHeightAt(x,z)<0.12)continue;
+    zoneRock(a,rr,rndRange(0.20,0.36),true);
   }
 })();
 /* ===== 批2 盘面生活道具：草垛 / 石磨 / 家禽栏圈与散养小鸡 / 篱笆爬藤（静态背景道具，接地落盘） ===== */
