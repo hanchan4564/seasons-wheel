@@ -2346,6 +2346,142 @@ ZONE_BORDERS.forEach((ba,i)=>{
   }
 })();
 
+/* ===== 批1 山体补强：山脊针叶孤松 / 岩缝贴坡灌丛 / 坡甸野花 / 坡腰缠腰雾带 =====
+   全部按 mtnHeightAt 贴坡落地；针叶松纳入风动但用固定墨绿，野花随季显隐，雾带纳入 bgMist 漂移。 */
+const wildFlowers=[];
+const pineMat=new THREE.MeshLambertMaterial({color:0x22401d,fog:false});
+const pineConeGeo=new THREE.ConeGeometry(1,1,8);
+function makePine3D(h,seed){
+  const g=new THREE.Group();
+  const rng=_mulberry((seed*100000)|0);
+  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(h*0.025,h*0.05,h*0.42,6),trunkMat);
+  trunk.position.y=h*0.21;g.add(trunk);
+  for(let L=0;L<3;L++){
+    const t=L/2,cr=h*(0.30-t*0.13),ch=h*0.30;
+    const cone=new THREE.Mesh(pineConeGeo,pineMat);
+    cone.scale.set(cr,ch,cr);cone.position.y=h*(0.42+t*0.24);cone.rotation.y=rng()*TAU;
+    g.add(cone);
+  }
+  g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+  return g;
+}
+(function ridgePines(){
+  const N=pc(10,6);
+  for(let i=0;i<N;i++){
+    const a=Math.random()*TAU;
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    const rr=rndRange(20.5,25.5),x=Math.cos(a)*rr,z=Math.sin(a)*rr,y=mtnHeightAt(x,z);
+    if(y<0.15)continue;
+    const h=rndRange(1.7,2.6),m=makePine3D(h,Math.random()*TAU);
+    m.position.set(x,y+0.02,z);m.rotation.y=Math.random()*TAU;
+    m.userData.is3D=true;m.userData.seed=Math.random()*TAU;m.userData.amp=rndRange(0.02,0.035);
+    m.userData.far=true;m.userData.kind='pine';m.userData.op=1;m.userData.ang=a;
+    m.userData.px=x;m.userData.pz=z;m.userData.v=rndRange(0.86,1.05);m.userData.warm=rndRange(-0.04,0.05);
+    const sh=new THREE.Mesh(shadowGeo,shadowMat);sh.position.set(x,y+0.015,z);
+    const sr=h*0.42;sh.scale.set(sr,1,sr*0.8);
+    bgGroup.add(sh);bgGroup.add(m);bgFoliage.push(m);
+  }
+})();
+(function creviceBushes(){
+  const N=pc(12,7);
+  for(let i=0;i<N;i++){
+    const a=Math.random()*TAU;
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    const rr=rndRange(19.5,24.5),x=Math.cos(a)*rr,z=Math.sin(a)*rr,y=mtnHeightAt(x,z);
+    if(y<0.12)continue;
+    const m=zoneTree(a,rr,rndRange(0.9,1.5),'bush',true);
+    m.position.y=y+0.03;
+  }
+})();
+(function slopeWildflowers(){
+  const N=pc(26,15);
+  const bloomGeo=new THREE.SphereGeometry(0.045,6,5);
+  const bloomMats=[
+    new THREE.MeshLambertMaterial({color:0xe8c25a,fog:false}),
+    new THREE.MeshLambertMaterial({color:0xe79aa0,fog:false}),
+    new THREE.MeshLambertMaterial({color:0xf2e6d8,fog:false})
+  ];
+  for(let i=0;i<N;i++){
+    const a=Math.random()*TAU;
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    const rr=rndRange(17.5,23.0),x=Math.cos(a)*rr,z=Math.sin(a)*rr,y=mtnHeightAt(x,z);
+    if(y<0.1)continue;
+    const fl=new THREE.Mesh(bloomGeo,bloomMats[(Math.random()*3)|0]);
+    fl.position.set(x,y+0.06,z);
+    fl.userData.k=Math.random();
+    bgGroup.add(fl);wildFlowers.push(fl);
+  }
+})();
+(function waistMist(){
+  const N=pc(5,3);
+  for(let i=0;i<N;i++){
+    const ang=Math.random()*TAU,rad=rndRange(18.0,23.0);
+    const mm=new THREE.MeshBasicMaterial({map:mistTex,transparent:true,depthWrite:false,fog:false,opacity:rndRange(0.07,0.12)});
+    const ms=new THREE.Mesh(folPlane,mm);
+    ms.scale.set(rndRange(9,13),rndRange(2.6,3.8),1);
+    ms.position.set(Math.cos(ang)*rad,rndRange(2.0,3.4),Math.sin(ang)*rad);
+    ms.userData.seed=Math.random()*TAU;ms.userData.baseOp=mm.opacity;
+    ms.userData.baseX=ms.position.x;ms.userData.baseZ=ms.position.z;ms.userData.spd=rndRange(0.03,0.07);
+    bgGroup.add(ms);bgMist.push(ms);
+  }
+})();
+/* ===== 批2 盘面生活道具：草垛 / 石磨 / 家禽栏圈与散养小鸡 / 篱笆爬藤（静态背景道具，接地落盘） ===== */
+(function haystack(){
+  const g=new THREE.Group();
+  const hayM=new THREE.MeshLambertMaterial({color:0xc9a855,fog:false});
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(0.30,0.38,0.55,10),hayM);body.position.y=0.28;
+  const top=new THREE.Mesh(new THREE.ConeGeometry(0.30,0.30,10),hayM);top.position.y=0.70;
+  g.add(body,top);
+  _propShadow(g);_propPlace(g,3.30,15.4);g.scale.setScalar(1.15);
+})();
+(function stoneMill(){
+  const g=new THREE.Group();
+  const lower=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.36,0.16,12),LM.rock);lower.position.y=0.08;
+  const upper=new THREE.Mesh(new THREE.CylinderGeometry(0.30,0.32,0.16,12),LM.stone);upper.position.y=0.24;
+  const handle=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.5,5),LM.woodDark);
+  handle.rotation.z=Math.PI/2;handle.position.set(0.28,0.26,0);
+  g.add(lower,upper,handle);
+  _propShadow(g);_propPlace(g,2.95,13.2);g.scale.setScalar(1.05);
+})();
+(function poultryPen(){
+  const g=new THREE.Group();
+  const postG=new THREE.BoxGeometry(0.07,0.5,0.07);
+  for(const [px,pz] of [[-0.55,-0.4],[0.55,-0.4],[-0.55,0.4],[0.55,0.4]]){
+    const p=new THREE.Mesh(postG,LM.woodDark);p.position.set(px,0.25,pz);g.add(p);
+  }
+  const r1=new THREE.Mesh(new THREE.BoxGeometry(1.1,0.05,0.05),LM.wood);r1.position.set(0,0.36,-0.4);
+  const r2=r1.clone();r2.position.z=0.4;
+  const r3=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.05,0.8),LM.wood);r3.position.set(-0.55,0.36,0);
+  const r4=r3.clone();r4.position.x=0.55;
+  g.add(r1,r2,r3,r4);
+  const chickBody=new THREE.CylinderGeometry(0.07,0.08,0.12,6);
+  const chickHead=new THREE.SphereGeometry(0.06,6,5);
+  const chickM=new THREE.MeshLambertMaterial({color:0xd9b45a,fog:false});
+  const combM=new THREE.MeshLambertMaterial({color:0xb23a2a,fog:false});
+  for(let i=0;i<3;i++){
+    const c=new THREE.Group();
+    const b=new THREE.Mesh(chickBody,chickM);b.position.y=0.08;
+    const h=new THREE.Mesh(chickHead,chickM);h.position.set(0,0.18,0.05);
+    const cb=new THREE.Mesh(new THREE.ConeGeometry(0.02,0.05,4),combM);cb.position.set(0,0.23,0.05);
+    c.add(b,h,cb);
+    c.position.set(rndRange(-0.3,0.3),0,rndRange(-0.25,0.25));
+    c.rotation.y=Math.random()*TAU;
+    g.add(c);
+  }
+  _propShadow(g);_propPlace(g,5.20,13.6);g.scale.setScalar(1.05);
+})();
+(function fenceVines(){
+  const vineM=new THREE.MeshLambertMaterial({color:0x3a6a2a,fog:false});
+  const vineG=new THREE.SphereGeometry(0.12,7,5);
+  for(const va of [3.36,3.96]){
+    for(let k=0;k<2;k++){
+      const v=new THREE.Mesh(vineG,vineM);
+      const p=_zp(va+rndRange(-0.05,0.05),13.6);
+      v.position.set(p.x,0.55+k*0.18,p.z);
+      bgGroup.add(v);
+    }
+  }
+})();
 /* ===== 四季附属件：瓜棚(春夏) / 晒谷挂串(秋) / 冬挂串冰棱，随季节权重显隐 ===== */
 const seasonProps=[];
 function _propPlace(g,ang,rad){
@@ -3359,6 +3495,8 @@ function updateFoliageTint(A,B,pointer,winterW){
     for(const s of h.userData.snow)s.visible=snowOn;
   }
   for(const ms of bgMist)ms.material.opacity=ms.userData.baseOp*0.8;
+  /* 坡甸野花：春夏盛放，秋初零星，冬藏 */
+  for(const fl of wildFlowers){fl.visible=ib===3?false:(ib===2?fl.userData.k<0.5:true);}
   for(const m of bgFoliage){
     const u=m.userData;
     const mk=sectorMask(u.ang,pointer);
