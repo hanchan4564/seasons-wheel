@@ -2314,6 +2314,37 @@ ZONE_BORDERS.forEach((ba,i)=>{
     bgGroup.add(st);
   }
 })();
+/* 碎石滩：坡脚与高坡散落小棱角岩块，形成林缘到裸岩的碎石过渡带 */
+(function mountainScree(){
+  const NF=pc(14,8), NH=pc(12,7);
+  for(let i=0;i<NF;i++){
+    const a=Math.random()*TAU;
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    zoneRock(a,rndRange(16.8,18.5),rndRange(0.10,0.18));
+  }
+  for(let i=0;i<NH;i++){
+    const a=Math.random()*TAU;
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    zoneRock(a,rndRange(25.5,28.0),rndRange(0.12,0.22));
+  }
+})();
+/* 土层过渡：林缘到裸岩之间补裸露土色坡面碎斑，避免绿—灰硬切 */
+(function mountainSoil(){
+  const N=pc(16,9);
+  const geo=new THREE.CircleGeometry(0.22,7);
+  const mat=new THREE.MeshLambertMaterial({color:0x6e5236,fog:false,transparent:true,opacity:0.5});
+  for(let i=0;i<N;i++){
+    const a=Math.random()*TAU;
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    const r=rndRange(18.5,21.0);
+    const x=Math.cos(a)*r,z=Math.sin(a)*r;
+    const m=new THREE.Mesh(geo,mat);
+    m.position.set(x,0.02,z);
+    m.rotation.x=-Math.PI/2;m.rotation.z=Math.random()*TAU;
+    m.scale.set(rndRange(0.8,1.6),rndRange(0.6,1.1),1);
+    bgGroup.add(m);
+  }
+})();
 
 /* ===== 四季附属件：瓜棚(春夏) / 晒谷挂串(秋) / 冬挂串冰棱，随季节权重显隐 ===== */
 const seasonProps=[];
@@ -5621,7 +5652,20 @@ function _wing3(side,color,sw,sh){
 }
 function makeInsect3D(kind,bodyColor,wingColor,scale){
   const g=new THREE.Group();
-  g.add(_bodyMesh(kind,bodyColor));
+  const body=_bodyMesh(kind,bodyColor);
+  g.add(body);
+  if(kind==='bird'){
+    /* 山雀分段：头球、尖喙、短尾羽，区别于蝶/蜻蜓椭球小身 */
+    const s=scale;
+    const head=new THREE.Mesh(new THREE.SphereGeometry(0.05*s,8,6),body.material);
+    head.position.set(0,0.035*s,0.10*s);g.add(head);
+    const beak=new THREE.Mesh(new THREE.ConeGeometry(0.02*s,0.06*s,5),
+      new THREE.MeshLambertMaterial({color:0xc98a3a,fog:false}));
+    beak.position.set(0,0.03*s,0.17*s);beak.rotation.x=Math.PI/2;g.add(beak);
+    const tail=new THREE.Mesh(new THREE.BoxGeometry(0.03*s,0.012*s,0.11*s),
+      new THREE.MeshLambertMaterial({color:wingColor,fog:false}));
+    tail.position.set(0,0.01*s,-0.13*s);g.add(tail);
+  }
   const wl=_wing3(-1,wingColor,0.26*scale,0.17*scale),wr=_wing3(1,wingColor,0.26*scale,0.17*scale);
   g.add(wl,wr);g.userData.wl=wl;g.userData.wr=wr;
   return g;
