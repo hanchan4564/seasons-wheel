@@ -350,6 +350,7 @@
   </div>
 </div>
 <div id="ecoTools">
+  <button id="aiToggle" type="button" title="可选 AI 对话增强：关闭时纯本地台词；接通后端代理前不生效">AI 对话 · 关</button>
   <button id="ecoExport" type="button" title="把田园进度导出为 JSON 文件备份">导出存档</button>
   <button id="ecoImport" type="button" title="从 JSON 存档文件恢复进度">导入存档</button>
   <button id="ecoReset" type="button" title="清空地块肥力、树龄与年份进度，回到初始田园">重置田园</button>
@@ -2914,6 +2915,30 @@ function pickNpcLine(u,season,rev){
   if(rev%4===0&&Math.random()<0.25)pool='newyear';
   const arr=NPC_LINES[pool];return arr[(Math.random()*arr.length)|0];
 }
+/* ===== 可选 AI 层（模块 F）：可插拔抽象；本轮仅本地兜底，不接后端、前端不持密钥 =====
+   接通后：chat/traits 经后端代理调模型；未接入、无网、超时、报错一律回退本地台词池与默认性格。
+   代理端点与模型选型确定后再填 AI.endpoint；开关默认关闭，纯本地可完整运行。 */
+const AI={
+  KEY:'sq_ai',endpoint:null,enabled:false,
+  init(){try{this.enabled=localStorage.getItem(this.KEY)==='1';}catch(e){this.enabled=false;}},
+  setEnabled(on){this.enabled=!!on;try{localStorage.setItem(this.KEY,this.enabled?'1':'0');}catch(e){}},
+  _fallbackLine(u,season,rev){return pickNpcLine(u,season,rev);},
+  async chat(context){
+    if(!this.enabled||!this.endpoint)return this._fallbackLine(context.u,context.season,context.rev);
+    try{
+      const r=await fetch(this.endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(context)});
+      if(!r.ok)throw new Error('proxy');
+      const j=await r.json();
+      if(j&&j.line)return j.line;
+      throw new Error('empty');
+    }catch(e){return this._fallbackLine(context.u,context.season,context.rev);}
+  },
+  async traits(/*context*/){
+    /* 默认性格权重：勤快/健谈/悠闲；接通后由模型低频生成并缓存，不每帧调用 */
+    return {diligent:0.6,social:0.5,relaxed:0.5};
+  }
+};
+AI.init();
 function npcBubbleUpdate(t,dt,season,rev){
   if(bubbleTalker){
     bubbleT-=dt;
@@ -2927,6 +2952,9 @@ function npcBubbleUpdate(t,dt,season,rev){
       if(u.nextTalk<=0){
         bubbleTalker=f;bubbleT=3.4;u.nextTalk=6+Math.random()*8;
         npcBubbleEl.textContent=pickNpcLine(u,season,rev);
+        if(AI.enabled&&AI.endpoint){
+          AI.chat({u,season,rev}).then(line=>{if(bubbleTalker===f)npcBubbleEl.textContent=line;}).catch(()=>{});
+        }
         break;
       }
     }
@@ -7067,6 +7095,9 @@ if(ecoResetBtn)ecoResetBtn.addEventListener('click',()=>{
 const ecoExportBtn=document.getElementById('ecoExport');
 const ecoImportBtn=document.getElementById('ecoImport');
 const ecoImportFile=document.getElementById('ecoImportFile');
+const aiToggleBtn=document.getElementById('aiToggle');
+function _refreshAiLabel(){if(aiToggleBtn)aiToggleBtn.textContent='AI 对话 · '+(AI.enabled?'开':'关');}
+if(aiToggleBtn){_refreshAiLabel();aiToggleBtn.addEventListener('click',()=>{AI.setEnabled(!AI.enabled);_refreshAiLabel();if(!AI.enabled)AI.endpoint=null;});}
 if(ecoExportBtn)ecoExportBtn.addEventListener('click',()=>{ Eco.exportSave(); });
 if(ecoImportBtn&&ecoImportFile)ecoImportBtn.addEventListener('click',()=>ecoImportFile.click());
 if(ecoImportFile)ecoImportFile.addEventListener('change',async()=>{
