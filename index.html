@@ -2301,7 +2301,7 @@ function spawnFox(season,ang,rad,scale){
   const holder=new THREE.Group();
   holder.position.set(Math.cos(ang)*rad,0,Math.sin(ang)*rad);
   holder.rotation.y=ang+Math.PI/2;
-  holder.userData={season,kind:'fox',ang,rad,homeAng:ang,homeRad:rad,scale,seed:Math.random()*TAU,mixer:null,state:'wander',targetAng:ang,targetRad:rad,wanderT:Math.random()*3,alertT:0,faunaId:-1};
+  holder.userData={season,kind:'fox',ang,rad,homeAng:ang,homeRad:rad,scale,seed:Math.random()*TAU,mixer:null,state:'wander',targetAng:ang,targetRad:rad,wanderT:Math.random()*3,alertT:0,faunaId:-1,pop:Math.random()};
   _faunaRegister(holder.userData,'fox',ang,rad,holder.userData.seed);
   holder.visible=false;
   animalLoader.load('assets/animal/fox.glb',g=>{
@@ -2355,7 +2355,7 @@ function spawnHare(ang,rad,seed,scale){
   g.position.set(Math.cos(ang)*rad,0.02,Math.sin(ang)*rad);
   g.rotation.y=ang+Math.PI/2;
   g.userData={kind:'hare',state:'wander',ang,rad,homeAng:ang,homeRad:rad,seed,scale,head,earL,earR,body,
-    targetAng:ang,targetRad:rad,wanderT:Math.random()*3,alertT:0,faunaId:-1,season:null};
+    targetAng:ang,targetRad:rad,wanderT:Math.random()*3,alertT:0,faunaId:-1,season:null,pop:Math.random()};
   _faunaRegister(g.userData,'hare',ang,rad,seed);
   bgGroup.add(g);bgAnimals.push(g);
   return g;
@@ -2370,6 +2370,11 @@ function faunaGroundUpdate(t,dt,w){
         s.scale.setScalar(u.kind==='hare'?sc:(u.scale||1)*sc);}}
     let show=true;
     if(u.season!=null){const amt=easeW(w[u.season]);if(amt<0.03)show=false;}
+    /* 冬季种群收缩：冬权重越高隐藏越多；丰茂度低、承载力不足时种群向下限收缩 */
+    const winter=(w&&w[4])||0;
+    if(show&&winter>0.35&&(u.pop||0)<winter*0.55)show=false;
+    const cap=Eco.carrying||0;
+    if(show&&cap<0.3&&(u.pop||0)>cap)show=false;
     if(!show){s.visible=false;continue;}
     s.visible=true;
     if(u.mixer)u.mixer.update(dt);
