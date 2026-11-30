@@ -2297,15 +2297,17 @@ function _normalizeFox(root,scale){
   const s=scale/size.y;root.scale.setScalar(s);
   root.position.x-=ctr.x*s;root.position.z-=ctr.z*s;root.position.y-=box.min.y*s;
 }
-function spawnFox(season,ang,rad,scale){
+function spawnFox(season,ang,rad,scale,rec){
   const holder=new THREE.Group();
+  const seed=rec?rec.seed:Math.random()*TAU;
+  const sc=rec?rec.scale:scale;
   holder.position.set(Math.cos(ang)*rad,0,Math.sin(ang)*rad);
   holder.rotation.y=ang+Math.PI/2;
-  holder.userData={season,kind:'fox',ang,rad,homeAng:ang,homeRad:rad,scale,seed:Math.random()*TAU,mixer:null,state:'wander',targetAng:ang,targetRad:rad,wanderT:Math.random()*3,alertT:0,faunaId:-1,pop:Math.random()};
-  _faunaRegister(holder.userData,'fox',ang,rad,holder.userData.seed);
+  holder.userData={season,kind:'fox',ang,rad,homeAng:ang,homeRad:rad,scale:sc,seed,mixer:null,state:'wander',targetAng:ang,targetRad:rad,wanderT:Math.random()*3,alertT:0,faunaId:rec?rec.id:-1,pop:Math.random()};
+  if(!rec)_faunaRegister(holder.userData,'fox',ang,rad,seed,sc);
   holder.visible=false;
   animalLoader.load('assets/animal/fox.glb',g=>{
-    _normalizeFox(g.scene,scale);
+    _normalizeFox(g.scene,sc);
     g.scene.traverse(o=>{
       if(o.isMesh){
         if(o.material.emissive){o.material.emissive.setHex(0x3a1c08);}
@@ -2320,22 +2322,39 @@ function spawnFox(season,ang,rad,scale){
   bgGroup.add(holder);bgAnimals.push(holder);
 }
 /* 动物台账注册：场景兽与 Eco.fauna 台账按 id 映射；只存数值，mesh 不持久化 */
-function _faunaRegister(u,species,ang,rad,seed){
+function _faunaRegister(u,species,ang,rad,seed,scale){
   const id=Eco.fauna.length;
-  Eco.fauna.push({id,species,ang,rad,age:1,stage:'adult',alive:true,seed,homeAng:ang,homeRad:rad,dieAge:9+((id*7)%5)});
+  Eco.fauna.push({id,species,ang,rad,age:1,stage:'adult',alive:true,seed,homeAng:ang,homeRad:rad,dieAge:9+((id*7)%5),lastBreed:-9,scale:scale||1});
   u.faunaId=id;
 }
-/* 动物跨年生命周期：幼体—成体—老年—消亡；种群受承载力约束（繁殖新增个体留后续批次） */
+/* 动物跨年生命周期：幼体—成体—老年—消亡；成体在承载力上限内间隔繁殖幼体；台账跨年持久，mesh 按台账重建 */
 function lifeCycleFauna(rev){
   for(const a of Eco.fauna){
     a.age=(a.age||0)+1;
     a.stage=a.age<2?'young':a.age>6?'old':'adult';
     if(a.age>=(a.dieAge||10))a.alive=false;
   }
+  /* 承载力决定种群上限：丰茂度高偏多，环境恶化向下限收缩；下限保住初始种群 */
+  const cap=Math.max(6,Math.round(3+(Eco.carrying||0)*6));
+  const living=Eco.fauna.filter(a=>a.alive);
+  for(const a of living){
+    if(a.stage!=='adult'||a.age<2)continue;
+    if(rev-(a.lastBreed==null?-9:a.lastBreed)<2)continue;
+    if(living.length>=cap)break;
+    const id=Eco.fauna.reduce((m,x)=>Math.max(m,x.id),-1)+1;
+    const ang=a.homeAng+(Math.random()-0.5)*0.5;
+    const rad=Math.max(16.5,Math.min(18.8,a.homeRad+(Math.random()-0.5)*0.6));
+    const kid={id,species:a.species,ang,rad,age:0,stage:'young',alive:true,seed:Math.random()*TAU,homeAng:ang,homeRad:rad,dieAge:9+((id*7)%5),lastBreed:rev,scale:1};
+    Eco.fauna.push(kid);
+    a.lastBreed=rev;
+    _spawnFaunaByLedger(kid);
+    living.push(kid);
+  }
 }
 /* 林缘野兔：躯干/头/长耳/短尾/四肢分段成组，耳与头挂入 userData 供状态机驱动；不用单胶囊贴片 */
-function spawnHare(ang,rad,seed,scale){
-  const s=scale;
+function spawnHare(ang,rad,seed,scale,rec){
+  const s=rec?rec.scale:scale;
+  const sd=rec?rec.seed:seed;
   const g=new THREE.Group();
   const fur=new THREE.MeshLambertMaterial({color:0x9a8a76,fog:false});
   const belly=new THREE.MeshLambertMaterial({color:0xd8cdb8,fog:false});
@@ -2354,9 +2373,9 @@ function spawnHare(ang,rad,seed,scale){
   g.add(body,head,earL,earR,tail);
   g.position.set(Math.cos(ang)*rad,0.02,Math.sin(ang)*rad);
   g.rotation.y=ang+Math.PI/2;
-  g.userData={kind:'hare',state:'wander',ang,rad,homeAng:ang,homeRad:rad,seed,scale,head,earL,earR,body,
-    targetAng:ang,targetRad:rad,wanderT:Math.random()*3,alertT:0,faunaId:-1,season:null,pop:Math.random()};
-  _faunaRegister(g.userData,'hare',ang,rad,seed);
+  g.userData={kind:'hare',state:'wander',ang,rad,homeAng:ang,homeRad:rad,seed:sd,scale:s,head,earL,earR,body,
+    targetAng:ang,targetRad:rad,wanderT:Math.random()*3,alertT:0,faunaId:rec?rec.id:-1,season:null,pop:Math.random()};
+  if(!rec)_faunaRegister(g.userData,'hare',ang,rad,sd,s);
   bgGroup.add(g);bgAnimals.push(g);
   return g;
 }
@@ -2454,10 +2473,18 @@ function spawnFly(season,ang,rad,y,scale,kind,bodyColor,wingColor){
 for(let k=0;k<3;k++)spawnFly(1,Math.random()*TAU,rndRange(16.5,18.5),rndRange(2.0,2.8),rndRange(0.8,1.0),'moth',0x6b5a4a,0xf6d7e1);
 for(let k=0;k<2;k++)spawnFly(1,Math.random()*TAU,rndRange(17.0,19.0),rndRange(2.4,3.2),rndRange(0.75,0.95),'bird',0x6b5648,0x7a6653);
 for(let k=0;k<3;k++)spawnFly(2,Math.random()*TAU,rndRange(18.5,19.8),rndRange(2.8,3.6),rndRange(0.8,1.0),'dragon',0x4a6b5a,0xcfe8e0);
-Eco.fauna=[]; /* 地面兽台账随本次场景重建，避免旧档累积翻倍；种群繁殖/持久个体留后续批次 */
-for(let k=0;k<2;k++)spawnFox(3,Math.random()*TAU,rndRange(16.5,18.5),rndRange(0.75,0.95));
-/* 林缘野兔：四季常驻草甸，分区游荡觅食 */
-for(let k=0;k<4;k++)spawnHare(Math.random()*TAU,rndRange(16.6,18.4),Math.random()*TAU,rndRange(0.8,1.0));
+/* 地面兽台账跨年持久：新档生成初始种群；旧档按台账重建 mesh 并对齐 faunaId，不重复注册（防翻倍） */
+function _spawnFaunaByLedger(rec){
+  if(rec.species==='fox')spawnFox(3,rec.homeAng,rec.homeRad,rec.scale,rec);
+  else spawnHare(rec.homeAng,rec.homeRad,rec.seed,rec.scale,rec);
+}
+if(Eco.fauna.length===0){
+  for(let k=0;k<2;k++)spawnFox(3,Math.random()*TAU,rndRange(16.5,18.5),rndRange(0.75,0.95));
+  /* 林缘野兔：四季常驻草甸，分区游荡觅食 */
+  for(let k=0;k<4;k++)spawnHare(Math.random()*TAU,rndRange(16.6,18.4),Math.random()*TAU,rndRange(0.8,1.0));
+}else{
+  for(const rec of Eco.fauna)if(rec.alive)_spawnFaunaByLedger(rec);
+}
 /* 秋雁阵：五只斜列编队，前后高低错落 */
 {
   const ga=Math.random()*TAU;
