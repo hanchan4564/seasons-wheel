@@ -1110,9 +1110,9 @@ function mtnHeightAt(x,z){
     if(Math.abs(da)>ud.halfAng)continue;
     const tj=(r-ud.rNear)/(ud.rFar-ud.rNear);
     const ti=((a0+TAU)%TAU)/TAU*ud.NA;
-    const j=Math.min(ud.NR-1,Math.max(0,Math.floor(tj)));
-    const i=Math.min(ud.NA-1,Math.max(0,Math.floor(ti)));
-    const fj=Math.min(1,tj-j), fi=Math.min(1,ti-i);
+    const j=Math.min(ud.NR,Math.max(0,Math.floor(tj*ud.NR)));
+    const i=Math.min(ud.NA,Math.max(0,Math.floor(ti)));
+    const fj=Math.min(1,tj*ud.NR-j), fi=Math.min(1,ti-i);
     const H=ud.H;
     const h00=H[j][i],h10=H[j][i+1]!=null?H[j][i+1]:h00,h01=H[j+1]?H[j+1][i]:h00,h11=H[j+1]?(H[j+1][i+1]!=null?H[j+1][i+1]:h10):h10;
     const h=(h00*(1-fi)+h10*fi)*(1-fj)+(h01*(1-fi)+h11*fi)*fj;
@@ -1349,10 +1349,10 @@ for(let i=0;i<6;i++){
 /* 穿林光束：主光方向斜插的半透明光锥（丁达尔体积光），纯几何+着色，不贴背景图；白昼随春夏提亮 */
 const beamDir=new THREE.Vector3(-12,-18,-6).normalize();
 const beamGroup=new THREE.Group();bgGroup.add(beamGroup);
-const BEAM_N=pc(3,2);
+const BEAM_N=pc(2,1);
 const beamMats=[];
 for(let i=0;i<BEAM_N;i++){
-  const bh=rndRange(10,14),topR=rndRange(0.5,0.9),botR=rndRange(3.0,4.5);
+  const bh=rndRange(7,10),topR=rndRange(0.3,0.5),botR=rndRange(1.6,2.4);
   const bGeo=new THREE.CylinderGeometry(topR,botR,bh,12,1,true);
   const bMat=new THREE.ShaderMaterial({
     uniforms:{uOpacity:{value:0},uColor:{value:new THREE.Color(1.0,0.88,0.62)},uTime:{value:0}},
@@ -1362,9 +1362,9 @@ for(let i=0;i<BEAM_N;i++){
       void main(){float along=pow(vUv.y,1.35);float sway=0.92+0.08*sin(uTime*0.3+vUv.y*4.0);float a=along*uOpacity*sway;if(a<0.01)discard;gl_FragColor=vec4(uColor,a);}`
   });
   const bm=new THREE.Mesh(bGeo,bMat);
-  const bang=4.19+(i-(BEAM_N-1)/2)*0.34;
-  const brad=rndRange(11.0,14.0);
-  bm.position.set(Math.cos(bang)*brad,rndRange(4.5,6.5),Math.sin(bang)*brad);
+  const bang=4.19+(i-(BEAM_N-1)/2)*0.42;
+  const brad=rndRange(13.0,15.5);
+  bm.position.set(Math.cos(bang)*brad,rndRange(4.0,5.5),Math.sin(bang)*brad);
   bm.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),beamDir);
   beamGroup.add(bm);beamMats.push(bMat);
 }
@@ -2431,52 +2431,113 @@ function makePine3D(h,seed){
     bgGroup.add(ms);bgMist.push(ms);
   }
 })();
-/* ===== 前坡定向贴坡生态：优先落在相机正前方可见扇区，分层补灌丛/疏树/孤松/裸岩，贴坡落地随季染色 ===== */
+/* ===== 前坡定向贴坡生态：集中落在相机正前方可见扇区，分层补灌丛/疏树/孤松/裸岩，贴坡落地随季染色 ===== */
 (function frontSlopeFlora(){
   const AC=4.19;
-  function frontAng(){return Math.random()<0.75?AC+rndRange(-1.25,1.25):Math.random()*TAU;}
+  function frontAng(){return Math.random()<0.85?AC+rndRange(-0.95,0.95):Math.random()*TAU;}
   /* 坡脚灌丛 */
-  const NB=pc(14,8);
+  const NB=pc(20,12);
   for(let i=0;i<NB;i++){
     const a=frontAng();
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    const rr=rndRange(17.8,19.6),x=Math.cos(a)*rr,z=Math.sin(a)*rr;
+    const rr=rndRange(17.6,19.8),x=Math.cos(a)*rr,z=Math.sin(a)*rr;
     if(mtnHeightAt(x,z)<0.12)continue;
-    zoneTree(a,rr,rndRange(1.0,1.6),'bush',true,true);
+    zoneTree(a,rr,rndRange(1.2,1.9),'bush',false,true);
   }
   /* 坡腰疏树 */
-  const NT=pc(10,6);
+  const NT=pc(16,9);
   for(let i=0;i<NT;i++){
     const a=frontAng();
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    const rr=rndRange(19.6,22.2),x=Math.cos(a)*rr,z=Math.sin(a)*rr;
+    const rr=rndRange(19.8,22.4),x=Math.cos(a)*rr,z=Math.sin(a)*rr;
     if(mtnHeightAt(x,z)<0.12)continue;
-    zoneTree(a,rr,rndRange(1.5,2.2),'tree',true,true);
+    zoneTree(a,rr,rndRange(2.0,2.8),'tree',false,true);
   }
   /* 高坡孤松：墨绿竖向对比，点醒高坡坡面 */
-  const NP=pc(8,5);
+  const NP=pc(12,7);
   for(let i=0;i<NP;i++){
     const a=frontAng();
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
     const rr=rndRange(21.5,25.0),x=Math.cos(a)*rr,z=Math.sin(a)*rr,y=mtnHeightAt(x,z);
     if(y<0.15)continue;
-    const h=rndRange(1.8,2.7),m=makePine3D(h,Math.random()*TAU);
+    const h=rndRange(2.2,3.2),m=makePine3D(h,Math.random()*TAU);
     m.position.set(x,y-0.06,z);m.rotation.y=Math.random()*TAU;
     m.userData.is3D=true;m.userData.seed=Math.random()*TAU;m.userData.amp=rndRange(0.02,0.035);
-    m.userData.far=true;m.userData.kind='pine';m.userData.op=1;m.userData.ang=a;
+    m.userData.far=false;m.userData.kind='pine';m.userData.op=1;m.userData.ang=a;
     m.userData.px=x;m.userData.pz=z;m.userData.v=rndRange(0.86,1.05);m.userData.warm=rndRange(-0.04,0.05);
     const sh=new THREE.Mesh(shadowGeo,shadowMat);sh.position.set(x,y+0.015,z);
     const sr=h*0.42;sh.scale.set(sr,1,sr*0.8);
     bgGroup.add(sh);bgGroup.add(m);bgFoliage.push(m);
   }
   /* 坡面裸岩 */
-  const NR=pc(12,7);
+  const NR=pc(16,9);
   for(let i=0;i<NR;i++){
     const a=frontAng();
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
     const rr=rndRange(19.0,25.5),x=Math.cos(a)*rr,z=Math.sin(a)*rr;
     if(mtnHeightAt(x,z)<0.12)continue;
-    zoneRock(a,rr,rndRange(0.20,0.36),true);
+    zoneRock(a,rr,rndRange(0.24,0.44),true);
+  }
+  /* 山脊轮廓：高坡顶线墨绿孤松 + 裸岩，勾勒远山起伏，填补高坡空阔 */
+  const NP2=pc(10,6);
+  for(let i=0;i<NP2;i++){
+    const a=frontAng();
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    const rr=rndRange(24.5,27.2),x=Math.cos(a)*rr,z=Math.sin(a)*rr,y=mtnHeightAt(x,z);
+    if(y<0.2)continue;
+    const h=rndRange(2.6,3.6),m=makePine3D(h,Math.random()*TAU);
+    m.position.set(x,y-0.07,z);m.rotation.y=Math.random()*TAU;
+    m.userData.is3D=true;m.userData.seed=Math.random()*TAU;m.userData.amp=rndRange(0.018,0.030);
+    m.userData.far=false;m.userData.kind='pine';m.userData.op=1;m.userData.ang=a;
+    m.userData.px=x;m.userData.pz=z;m.userData.v=rndRange(0.82,1.0);m.userData.warm=rndRange(-0.05,0.04);
+    const sh=new THREE.Mesh(shadowGeo,shadowMat);sh.position.set(x,y+0.015,z);
+    const sr=h*0.40;sh.scale.set(sr,1,sr*0.8);
+    bgGroup.add(sh);bgGroup.add(m);bgFoliage.push(m);
+  }
+  const NR2=pc(10,6);
+  for(let i=0;i<NR2;i++){
+    const a=frontAng();
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
+    const rr=rndRange(24.0,27.0);
+    if(mtnHeightAt(Math.cos(a)*rr,Math.sin(a)*rr)<0.2)continue;
+    zoneRock(a,rr,rndRange(0.30,0.52),true);
+  }
+})();
+/* ===== 外环带加密：盘缘窄环与林缘前补矮树团、灌丛、花簇与散石，填补中景环带空阔感 ===== */
+(function ringBeltFlora(){
+  /* 盘缘窄环矮树团 */
+  const N1=pc(22,12);
+  for(let i=0;i<N1;i++){
+    const a=Math.random()*TAU;
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.34))continue;
+    zoneTree(a,rndRange(11.1,12.4),rndRange(1.5,2.3),'bush',false,false);
+  }
+  /* 林缘前灌丛 */
+  const N2=pc(20,11);
+  for(let i=0;i<N2;i++){
+    const a=Math.random()*TAU;
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.34))continue;
+    zoneTree(a,rndRange(16.2,17.4),rndRange(1.3,2.0),'bush',false,false);
+  }
+  /* 环带散石 */
+  const N3=pc(16,9);
+  for(let i=0;i<N3;i++){
+    const a=Math.random()*TAU;
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.34))continue;
+    zoneRock(a,rndRange(11.0,17.2),rndRange(0.22,0.40),false);
+  }
+  /* 环带野花簇：复用坡甸野花随季显隐 */
+  const N4=pc(24,14);
+  const bloomGeo=new THREE.SphereGeometry(0.05,6,5);
+  const bloomMats=[0xe8c25a,0xe79aa0,0xf2e6d8].map(c=>new THREE.MeshLambertMaterial({color:c,fog:false}));
+  for(let i=0;i<N4;i++){
+    const a=Math.random()*TAU;
+    if(LM_ANGLES.some(la=>_angDist(a,la)<0.34))continue;
+    const rr=rndRange(11.0,17.2);
+    const fl=new THREE.Mesh(bloomGeo,bloomMats[(Math.random()*3)|0]);
+    fl.position.set(Math.cos(a)*rr,0.16,Math.sin(a)*rr);
+    fl.userData.k=Math.random();
+    bgGroup.add(fl);wildFlowers.push(fl);
   }
 })();
 /* ===== 批2 盘面生活道具：草垛 / 石磨 / 家禽栏圈与散养小鸡 / 篱笆爬藤（静态背景道具，接地落盘） ===== */
@@ -3560,7 +3621,7 @@ function updateFoliageTint(A,B,pointer,winterW){
     folTmp.multiplyScalar(u.v);
     folTmp.r=Math.min(1,folTmp.r+u.warm);
     folTmp.b=Math.min(1,Math.max(0,folTmp.b-u.warm*0.5));
-    if(u.is3D){
+    if(u.is3D&&u.leafMats){
       for(const lm of u.leafMats){
         lm.color.copy(leafPal[ia]).lerp(leafPal[ib],mk);
         lm.color.multiplyScalar(u.v);
@@ -6714,7 +6775,7 @@ function animate(){
     npcBubbleUpdate(simTime,sdt,curSeasonIdx,rev);
     const springW=w[0]+w[1];
     const beamEnv=springW*0.9+w[2]*1.0+w[3]*0.45+w[4]*0.30;
-    for(const bm of beamMats){bm.uniforms.uTime.value=simTime;bm.uniforms.uOpacity.value=0.30*beamEnv;}
+    for(const bm of beamMats){bm.uniforms.uTime.value=simTime;bm.uniforms.uOpacity.value=0.16*beamEnv;}
     dustMat.uniforms.uOpacity.value=0.55*(springW*0.8+w[2]*0.7);
     scene.fog.color.setHex(0x9fbcc7);
     scene.fog.near=27;scene.fog.far=74;
