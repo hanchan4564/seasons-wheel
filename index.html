@@ -2112,52 +2112,56 @@ ZONE_BORDERS.forEach((ba,i)=>{
 })();
 /* 坡腰林线：远山前缘疏落高树，拉出竖向层次，打破光滑连片坡面 */
 (function ridgeTrees(){
+  /* 山脚林带：近坡阔叶疏落大树，rad 16.5–19.5 */
   const N=pc(14,8);
   for(let i=0;i<N;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    zoneTree(a,rndRange(19.0,22.6),rndRange(2.0,2.9),'tree',true);
+    zoneTree(a,rndRange(16.5,19.5),rndRange(2.0,2.9),'tree',true);
   }
 })();
 /* 高坡裸岩：山脊疏落偏大岩块，强化硬朗棱角与坡面明暗起伏 */
 (function ridgeRocks(){
+  /* 山脊碎石裸岩：高坡偏大棱角岩块，rad 25.0–28.0 */
   const N=pc(12,7);
   for(let i=0;i<N;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    zoneRock(a,rndRange(20.0,25.0),rndRange(0.26,0.44));
+    zoneRock(a,rndRange(25.0,28.0),rndRange(0.26,0.44));
   }
 })();
 /* 坡腰加密：小针叶疏林 + 零散裸岩，补山体中上部空缺，坡面不再空荡平滑 */
 (function ridgeSlopeScatter(){
+  /* 山腰灌草甸：小疏树 + 零散裸岩，rad 19.5–22.5 */
   const NT=pc(14,9);
   for(let i=0;i<NT;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    zoneTree(a,rndRange(21.0,26.0),rndRange(1.6,2.3),'tree',true);
+    zoneTree(a,rndRange(19.5,22.5),rndRange(1.6,2.3),'tree',true);
   }
   const NR=pc(14,9);
   for(let i=0;i<NR;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    zoneRock(a,rndRange(21.5,27.0),rndRange(0.22,0.36));
+    zoneRock(a,rndRange(19.5,22.5),rndRange(0.22,0.36));
   }
 })();
 /* 坡腰附着：灌木与裸岩贴坡落地，不再按估算山体高度悬空抬升 */
 (function ridgeShelfScatter(){
+  /* 高坡疏林：细干疏落乔木 + 贴坡裸岩，rad 22.5–25.5，间距拉大 */
   const NT=pc(16,10);
   for(let i=0;i<NT;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    const rr=rndRange(16.5,28.0);
-    const m=zoneTree(a,rr,rndRange(1.5,2.1),'bush',true);
+    const rr=rndRange(22.5,25.5);
+    const m=zoneTree(a,rr,rndRange(1.5,2.1),'tree',true);
     m.position.y=0.05;
   }
   const NR=pc(16,10);
   for(let i=0;i<NR;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    const rr=rndRange(16.5,28.0);
+    const rr=rndRange(22.5,25.5);
     zoneRock(a,rr,rndRange(0.22,0.38));
     const rk=bgGroup.children[bgGroup.children.length-1];
     rk.position.y=0.12;
@@ -2170,7 +2174,7 @@ ZONE_BORDERS.forEach((ba,i)=>{
   for(let i=0;i<NB;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    const rad=rndRange(17.5,27.5);
+    const rad=rndRange(18.5,22.5);
     const bush=Math.random()<0.6;
     zoneTree(a,rad,rndRange(bush?1.3:0.9,bush?2.0:1.4),bush?'bush':'tree',true);
   }
@@ -2182,7 +2186,7 @@ ZONE_BORDERS.forEach((ba,i)=>{
   for(let i=0;i<NC;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    const rad=rndRange(16.5,20.5);
+    const rad=rndRange(17.5,20.0);
     const g=new THREE.Group();
     const body=new THREE.Mesh(critBody,critMat);body.rotation.x=Math.PI/2;
     const head=new THREE.Mesh(critHead,critMat);head.position.set(0,0.06,0.13);
@@ -2198,23 +2202,24 @@ ZONE_BORDERS.forEach((ba,i)=>{
 
 /* 山地加密：高坡针叶疏林 + 坡甸草丛 + 坡脚碎石滩，分层错落地铺满坡腰山脊 */
 (function mountainDenseScatter(){
+  /* 高坡疏林补树 / 坡甸灌草 / 山脊碎石滩，各归其高度带 */
   const NT=pc(16,10);
   for(let i=0;i<NT;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    zoneTree(a,rndRange(20.0,26.5),rndRange(1.5,2.4),'tree',true);
+    zoneTree(a,rndRange(22.5,25.5),rndRange(1.5,2.4),'tree',true);
   }
   const NG=pc(22,13);
   for(let i=0;i<NG;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    zoneTree(a,rndRange(17.0,27.0),rndRange(0.8,1.3),'bush',true);
+    zoneTree(a,rndRange(19.5,22.5),rndRange(0.8,1.3),'bush',true);
   }
   const NR=pc(16,10);
   for(let i=0;i<NR;i++){
     const a=Math.random()*TAU;
     if(LM_ANGLES.some(la=>_angDist(a,la)<0.30))continue;
-    zoneRock(a,rndRange(16.0,28.0),rndRange(0.16,0.30));
+    zoneRock(a,rndRange(25.5,28.0),rndRange(0.16,0.30));
   }
 })();
 
@@ -2295,7 +2300,8 @@ function spawnFox(season,ang,rad,scale){
   const holder=new THREE.Group();
   holder.position.set(Math.cos(ang)*rad,0,Math.sin(ang)*rad);
   holder.rotation.y=ang+Math.PI/2;
-  holder.userData={season,kind:'fox',ang,rad,scale,seed:Math.random()*TAU,mixer:null};
+  holder.userData={season,kind:'fox',ang,rad,homeAng:ang,homeRad:rad,scale,seed:Math.random()*TAU,mixer:null,state:'wander',targetAng:ang,targetRad:rad,wanderT:Math.random()*3,alertT:0,faunaId:-1};
+  _faunaRegister(holder.userData,'fox',ang,rad,holder.userData.seed);
   holder.visible=false;
   animalLoader.load('assets/animal/fox.glb',g=>{
     _normalizeFox(g.scene,scale);
@@ -2311,6 +2317,99 @@ function spawnFox(season,ang,rad,scale){
     holder.userData.mixer=mixer;
   });
   bgGroup.add(holder);bgAnimals.push(holder);
+}
+/* 动物台账注册：场景兽与 Eco.fauna 台账按 id 映射；只存数值，mesh 不持久化 */
+function _faunaRegister(u,species,ang,rad,seed){
+  const id=Eco.fauna.length;
+  Eco.fauna.push({id,species,ang,rad,age:1,stage:'adult',alive:true,seed,homeAng:ang,homeRad:rad,dieAge:9+((id*7)%5)});
+  u.faunaId=id;
+}
+/* 动物跨年生命周期：幼体—成体—老年—消亡；种群受承载力约束（繁殖新增个体留后续批次） */
+function lifeCycleFauna(rev){
+  for(const a of Eco.fauna){
+    a.age=(a.age||0)+1;
+    a.stage=a.age<2?'young':a.age>6?'old':'adult';
+    if(a.age>=(a.dieAge||10))a.alive=false;
+  }
+}
+/* 林缘野兔：躯干/头/长耳/短尾/四肢分段成组，耳与头挂入 userData 供状态机驱动；不用单胶囊贴片 */
+function spawnHare(ang,rad,seed,scale){
+  const s=scale;
+  const g=new THREE.Group();
+  const fur=new THREE.MeshLambertMaterial({color:0x9a8a76,fog:false});
+  const belly=new THREE.MeshLambertMaterial({color:0xd8cdb8,fog:false});
+  const body=new THREE.Mesh(new THREE.CapsuleGeometry(0.09*s,0.20*s,3,7),fur);
+  body.rotation.x=Math.PI/2;body.scale.set(1,0.85,1);body.position.y=0.13*s;
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.07*s,8,7),fur);
+  head.position.set(0,0.20*s,0.17*s);
+  const earGeo=new THREE.CylinderGeometry(0.012*s,0.018*s,0.16*s,5);
+  const earL=new THREE.Mesh(earGeo,fur);earL.position.set(0.035*s,0.31*s,0.16*s);earL.rotation.z=-0.15;
+  const earR=new THREE.Mesh(earGeo,fur);earR.position.set(-0.035*s,0.31*s,0.16*s);earR.rotation.z=0.15;
+  const tail=new THREE.Mesh(new THREE.SphereGeometry(0.035*s,6,5),belly);tail.position.set(0,0.15*s,-0.17*s);
+  const legGeo=new THREE.CylinderGeometry(0.02*s,0.022*s,0.10*s,5);
+  for(const [lx,lz] of [[0.06,0.10],[0.06,-0.10],[-0.06,0.10],[-0.06,-0.10]]){
+    const leg=new THREE.Mesh(legGeo,fur);leg.position.set(lx*s,0.05*s,lz*s);g.add(leg);
+  }
+  g.add(body,head,earL,earR,tail);
+  g.position.set(Math.cos(ang)*rad,0.02,Math.sin(ang)*rad);
+  g.rotation.y=ang+Math.PI/2;
+  g.userData={kind:'hare',state:'wander',ang,rad,homeAng:ang,homeRad:rad,seed,scale,head,earL,earR,body,
+    targetAng:ang,targetRad:rad,wanderT:Math.random()*3,alertT:0,faunaId:-1,season:null};
+  _faunaRegister(g.userData,'hare',ang,rad,seed);
+  bgGroup.add(g);bgAnimals.push(g);
+  return g;
+}
+/* 地面兽行为状态机：graze 觅食 / wander 游荡 / rest 休憩 / alert 受惊窜避；分区活动、避农人、不进中心转盘 */
+function faunaGroundUpdate(t,dt,w){
+  for(const s of bgAnimals){
+    const u=s.userData;
+    if(u.kind!=='fox'&&u.kind!=='hare')continue;
+    if(u.faunaId>=0){const a=Eco.fauna[u.faunaId];if(a&&!a.alive){s.visible=false;continue;}
+      if(a){const sc={young:0.7,adult:1.0,old:0.88}[a.stage]||1;
+        s.scale.setScalar(u.kind==='hare'?sc:(u.scale||1)*sc);}}
+    let show=true;
+    if(u.season!=null){const amt=easeW(w[u.season]);if(amt<0.03)show=false;}
+    if(!show){s.visible=false;continue;}
+    s.visible=true;
+    if(u.mixer)u.mixer.update(dt);
+    /* 农人接近触发受惊 */
+    let nearFarmer=null,nearD=1e9;
+    for(const f of bgFarmers){if(!f.visible)continue;const d=Math.hypot(f.position.x-s.position.x,f.position.z-s.position.z);if(d<nearD){nearD=d;nearFarmer=f;}}
+    if(u.alertT>0)u.alertT-=dt;
+    if(nearFarmer&&nearD<1.5&&u.alertT<=0)u.alertT=1.2;
+    if(u.alertT>0){
+      u.state='alert';
+      if(nearFarmer){
+        const dx=s.position.x-nearFarmer.position.x,dz=s.position.z-nearFarmer.position.z;
+        u.targetAng=Math.atan2(dz,dx);
+      }
+      u.targetRad=Math.max(16.5,Math.min(18.8,u.homeRad+(Math.random()-0.5)*0.6));
+    }else if(u.state==='alert'){
+      u.state='wander';u.wanderT=1.5;
+    }else{
+      u.wanderT-=dt;
+      if(u.wanderT<=0){
+        u.wanderT=2.5+Math.random()*3;
+        const r=Math.random();
+        u.state=r<0.5?'graze':r<0.8?'wander':'rest';
+        if(u.state==='wander'){
+          u.targetAng=u.homeAng+(Math.random()-0.5)*0.5;
+          u.targetRad=Math.max(16.5,Math.min(18.8,u.homeRad+(Math.random()-0.5)*0.8));
+        }
+      }
+    }
+    const tx=Math.cos(u.targetAng)*u.targetRad,tz=Math.sin(u.targetAng)*u.targetRad;
+    const dx=tx-s.position.x,dz=tz-s.position.z,d=Math.hypot(dx,dz)||1e-3;
+    const spd=(u.state==='alert'?2.2:u.state==='wander'?0.5:0.15)*dt;
+    if(d>0.12){s.position.x+=dx/d*spd;s.position.z+=dz/d*spd;s.rotation.y=Math.atan2(dz,dx);}
+    if(u.kind==='hare'){
+      const hs=u.scale;
+      if(u.state==='graze')u.head.position.set(0,0.13*hs,0.20*hs);
+      else u.head.position.set(0,0.20*hs,0.17*hs);
+      u.earL.rotation.z=-0.15+Math.sin(t*2+u.seed)*0.08;
+      u.earR.rotation.z=0.15-Math.sin(t*2+u.seed)*0.08;
+    }
+  }
 }
 function _flyWing(side,color,sw,sh){
   const m=new THREE.Mesh(new THREE.PlaneGeometry(sw,sh),
@@ -2349,7 +2448,10 @@ function spawnFly(season,ang,rad,y,scale,kind,bodyColor,wingColor){
 for(let k=0;k<3;k++)spawnFly(1,Math.random()*TAU,rndRange(16.5,18.5),rndRange(2.0,2.8),rndRange(0.8,1.0),'moth',0x6b5a4a,0xf6d7e1);
 for(let k=0;k<2;k++)spawnFly(1,Math.random()*TAU,rndRange(17.0,19.0),rndRange(2.4,3.2),rndRange(0.75,0.95),'bird',0x6b5648,0x7a6653);
 for(let k=0;k<3;k++)spawnFly(2,Math.random()*TAU,rndRange(18.5,19.8),rndRange(2.8,3.6),rndRange(0.8,1.0),'dragon',0x4a6b5a,0xcfe8e0);
+Eco.fauna=[]; /* 地面兽台账随本次场景重建，避免旧档累积翻倍；种群繁殖/持久个体留后续批次 */
 for(let k=0;k<2;k++)spawnFox(3,Math.random()*TAU,rndRange(16.5,18.5),rndRange(0.75,0.95));
+/* 林缘野兔：四季常驻草甸，分区游荡觅食 */
+for(let k=0;k<4;k++)spawnHare(Math.random()*TAU,rndRange(16.6,18.4),Math.random()*TAU,rndRange(0.8,1.0));
 /* 秋雁阵：五只斜列编队，前后高低错落 */
 {
   const ga=Math.random()*TAU;
@@ -2841,6 +2943,7 @@ function npcBubbleUpdate(t,dt,season,rev){
 function bgAnimalsUpdate(t,dt,w){
   for(const s of bgAnimals){
     const u=s.userData;
+    if(u.kind==='fox'||u.kind==='hare')continue; /* 地面兽由 faunaGroundUpdate 驱动 */
     const amt=easeW(w[u.season]);
     if(amt<0.03){s.visible=false;continue;}
     s.visible=true;
@@ -6092,6 +6195,7 @@ function animate(){
       sp.g.visible=wgt>0.08;
     }
     bgAnimalsUpdate(simTime,sdt,w);
+    faunaGroundUpdate(simTime,sdt,w);
     bgDucksUpdate(simTime);
     smokeUpdate(simTime);
     syncLifeScene();
@@ -6387,6 +6491,7 @@ function animate(){
   if(rev!==lastRev){
     lastRev=rev;
     lifeCycleYear(rev);
+    lifeCycleFauna(rev);
     const n=rev+1;
     const stage=n<=1?'初垦':n<=3?'成长':n<=5?'丰饶':'轮作';
     yearEl.textContent='轮转 · 第'+(n<=10?CN_NUM[n-1]:n)+'年 · '+stage;
