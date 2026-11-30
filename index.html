@@ -460,7 +460,7 @@ const TIER=window.__tier;
 let _sq='auto';try{_sq=localStorage.getItem('sq_quality')||'auto';}catch(e){}
 const QLEVEL=_sq==='auto'?TIER:(_sq==='low'?'low':_sq==='mid'?'mid':'high');
 const pc=(desk,mob)=>!IS_MOBILE?desk:QLEVEL==='high'?desk:QLEVEL==='low'?Math.round(mob*0.7):mob;
-const BLADE_COUNT=pc(120000,36000);
+const BLADE_COUNT=pc(150000,48000);
 const FLOWER_COUNT=pc(2000,1000);
 
 /* 季节调色板：0 裸盘 1 春 2 夏 3 秋 4 冬 */
@@ -4900,8 +4900,7 @@ const SEASON_GLSL=`
     return push*y*y;
   }
 `;
-function bladeGeometry(){
-  const w=0.038;
+function bladeGeometry(w=0.038){
   const pos=new Float32Array([
     -w,0,0,  w,0,0,
     -w*0.75,0.33,0,  w*0.75,0.33,0,
@@ -4914,7 +4913,7 @@ function bladeGeometry(){
   g.setIndex(idx);
   return g;
 }
-const grassGeo=bladeGeometry();
+const grassGeo=bladeGeometry(0.048);
 {
   const off=new Float32Array(BLADE_COUNT*2);
   const dat=new Float32Array(BLADE_COUNT*4);
@@ -4928,7 +4927,7 @@ const grassGeo=bladeGeometry();
   }
   for(let i=0;i<BLADE_COUNT;i++){
     let x=0,z=0;
-    if(Math.random()<0.46){
+    if(Math.random()<0.55){
       const c=clusters[(Math.random()*clusters.length)|0];
       x=c[0]+(Math.random()+Math.random()-1)*0.72;
       z=c[1]+(Math.random()+Math.random()-1)*0.72;
@@ -4976,7 +4975,7 @@ const grassMat=new THREE.ShaderMaterial({
       /* 外环耕作区（菜畦/果林/宅院/农人所在）草高再压低，不遮人不遮地块；
          林带、后山向外渐回正常高度。 */
       float zoneCut=rrRad>10.8?mix(0.72,1.0,smoothstep(16.5,19.5,rrRad)):1.0;
-      float h=0.52*aData.x*hScale*(1.0+0.08*rim)*zoneCut;
+      float h=0.56*aData.x*hScale*(1.0+0.08*rim)*zoneCut;
       /* 冬：绝大多数草叶被雪完全埋住，只留极少数极矮的草尖探出雪面，
          高度压低、数量减少，避免雪面上透出一根根枯草细线。 */
       float poke=step(0.97,h21(aOffset*1.31+7.7));
