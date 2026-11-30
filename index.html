@@ -3069,27 +3069,81 @@ function pickNpcLine(u,season,rev){
   if(rev%4===0&&Math.random()<0.25)pool='newyear';
   const arr=NPC_LINES[pool];return arr[(Math.random()*arr.length)|0];
 }
-/* ===== 可选 AI 层（模块 F）：可插拔抽象；本轮仅本地兜底，不接后端、前端不持密钥 =====
-   接通后：chat/traits 经后端代理调模型；未接入、无网、超时、报错一律回退本地台词池与默认性格。
-   代理端点与模型选型确定后再填 AI.endpoint；开关默认关闭，纯本地可完整运行。 */
+/* ===== 可选 AI 层（模块 F，B 档）：可插拔抽象；默认关闭、纯本地可完整运行 =====
+   接通后：chat/traits 经后端代理调模型；前端不持密钥，只发白名单虚拟标签。
+   未接入、无网、超时、报错、返回空一律回退本地台词池与默认性格。
+   代理端点部署后填入 AI.endpoint；endpoint 为公开代理地址，不含密钥。 */
 const AI={
   KEY:'sq_ai',endpoint:null,enabled:false,
+  _LINE_TTL:30000,_TRAIT_TTL:600000,_TIMEOUT:5000,_MAX_LINE:40,
+  _lineCache:new Map(),_traitCache:null,
   init(){try{this.enabled=localStorage.getItem(this.KEY)==='1';}catch(e){this.enabled=false;}},
-  setEnabled(on){this.enabled=!!on;try{localStorage.setItem(this.KEY,this.enabled?'1':'0');}catch(e){}},
+  setEnabled(on){this.enabled=!!on;try{localStorage.setItem(this.KEY,this.enabled?'1':'0');}catch(e){}if(!this.enabled)this.endpoint=null;},
   _fallbackLine(u,season,rev){return pickNpcLine(u,season,rev);},
-  async chat(context){
-    if(!this.enabled||!this.endpoint)return this._fallbackLine(context.u,context.season,context.rev);
+  /* 白名单情境包：只抽台词必需的虚拟标签，不带 mesh/seed/台账全量/设备标识 */
+  _context(u,season,rev){
+    const job=(u&&u.task&&u.task.kind)?u.task.kind:(u&&u.state==='rest'?'rest':'idle');
+    return {
+      stage:u&&u.stage?u.stage:'adult',
+      gender:(u&&u.gender===1)?'female':'male',
+      job:job,state:u&&u.state?u.state:'idle',
+      paired:!!(u&&u.partner!=null),
+      season:season,year:rev
+    };
+  },
+  _ctxKey(c){return [c.stage,c.gender,c.job,c.state,c.paired?1:0,c.season,c.year].join('|');},
+  _cleanLine(raw){
+    if(typeof raw!=='string')return '';
+    let s=raw.replace(/\s+/g,' ').trim();
+    s=s.replace(/^["「『]+|["」』]+$/g,'').replace(/^(台词|对话|旁白)\s*[:：]\s*/,'');
+    return s.slice(0,this._MAX_LINE);
+  },
+  async _post(ctx){
+    const ctrl=new AbortController();
+    const timer=setTimeout(()=>ctrl.abort(),this._TIMEOUT);
+    let r;
     try{
-      const r=await fetch(this.endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(context)});
-      if(!r.ok)throw new Error('proxy');
+      r=await fetch(this.endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(ctx),signal:ctrl.signal});
+      if(!r.ok)throw new Error('proxy '+r.status);
       const j=await r.json();
-      if(j&&j.line)return j.line;
+      return this._cleanLine(j&&j.line);
+    }finally{clearTimeout(timer);}
+  },
+  async chat(context){
+    const u=context.u,season=context.season,rev=context.rev;
+    if(!this.enabled||!this.endpoint)return this._fallbackLine(u,season,rev);
+    const ctx=this._context(u,season,rev),key=this._ctxKey(ctx),now=Date.now();
+    const hit=this._lineCache.get(key);
+    if(hit&&now-hit.t<this._LINE_TTL)return hit.line;
+    try{
+      const line=await this._post(ctx);
+      if(line){
+        if(this._lineCache.size>=64)this._lineCache.clear();
+        this._lineCache.set(key,{t:now,line});
+        return line;
+      }
       throw new Error('empty');
-    }catch(e){return this._fallbackLine(context.u,context.season,context.rev);}
+    }catch(e){return this._fallbackLine(u,season,rev);}
   },
   async traits(/*context*/){
-    /* 默认性格权重：勤快/健谈/悠闲；接通后由模型低频生成并缓存，不每帧调用 */
-    return {diligent:0.6,social:0.5,relaxed:0.5};
+    const def={diligent:0.6,social:0.5,relaxed:0.5},now=Date.now();
+    if(this._traitCache&&now-this._traitCache.t<this._TRAIT_TTL)return this._traitCache.val;
+    if(!this.enabled||!this.endpoint)return def;
+    const clamp01=v=>Math.max(0,Math.min(1,typeof v==='number'&&isFinite(v)?v:0.6));
+    try{
+      const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),this._TIMEOUT);
+      let r;
+      try{
+        r=await fetch(this.endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({traits:true}),signal:ctrl.signal});
+      }finally{clearTimeout(timer);}
+      if(!r.ok)throw new Error('proxy');
+      const j=await r.json();
+      if(j&&j.traits){
+        const val={diligent:clamp01(j.traits.diligent),social:clamp01(j.traits.social),relaxed:clamp01(j.traits.relaxed)};
+        this._traitCache={t:now,val};return val;
+      }
+      throw new Error('empty');
+    }catch(e){return def;}
   }
 };
 AI.init();
