@@ -350,7 +350,7 @@
   </div>
 </div>
 <div id="ecoTools">
-  <button id="aiToggle" type="button" title="可选 AI 对话增强：关闭时纯本地台词；首次开启会让你粘贴代理地址（不含密钥，仅存本机），未接通或失败自动回退本地台词">AI 对话 · 关</button>
+  <button id="aiToggle" type="button" title="NPC 台词默认由本地引擎生成，纯本地、不联网、不外泄；此开关仅用于外接可选代理增强，首次开启需粘贴代理地址（不含密钥，仅存本机），未接通或失败自动回退本地台词">AI 对话 · 关</button>
   <button id="ecoExport" type="button" title="把田园进度导出为 JSON 文件备份">导出存档</button>
   <button id="ecoImport" type="button" title="从 JSON 存档文件恢复进度">导入存档</button>
   <button id="ecoReset" type="button" title="清空地块肥力、树龄与年份进度，回到初始田园">重置田园</button>
@@ -3057,8 +3057,66 @@ const NPC_LINES={
   harvest:['仓里的粮又满了些','今年的穗子沉实','晒场上该翻一翻'],
   newyear:['又是新的一年了','愿来年风调雨顺','岁岁轮转，人丁兴旺']
 };
+/* ===== 本地台词生成引擎（模块 F 落地）：纯前端模板拼句，零联网、零外发、不占显卡。
+   按身份（童/老/夫妻/成年）、季节、劳作/歇息/闲逛情境与新年轮次组合，
+   同一名 NPC 短期不重复上一句；生成失败或留空时回退预设台词池 NPC_LINES。
+   外部代理仍为可插拔可选项，未接通时全部走本地。 */
+const LocalNpc={
+  SEASON_WORD:{
+    1:['新芽','暖风','布谷','菜花','细雨'],
+    2:['绿荫','蝉鸣','露水','禾苗','荷风'],
+    3:['金穗','落叶','晒场','桂香','夕阳'],
+    4:['寒霜','柴薪','暖阳','静雪','北风']
+  },
+  TEMPLATES:{
+    child:[
+      '{sw}里又冒出新绿啦','我也想下地帮把手','那边可有好看的鸟','爹娘歇了就带我去玩','风一吹，菜花晃得真好看'
+    ],
+    elder:[
+      '慢慢来，手脚稳当些','这田地一辈辈守过来的','看天吃饭，急不得','歇口气，莫累着','日子就像这四季，轮转着来'
+    ],
+    couple:[
+      '天凉了记得添件衣裳','今晚给你热碗粥','咱娃又蹿高一截','守着这田，心里就踏实','你累了，这垄我来'
+    ],
+    work:[
+      '这一垄可得仔细收拾','趁{sw}正好，把活赶一赶','苗要一棵一棵扶稳','地里的活，偷不得懒','手头这畦快收尾了'
+    ],
+    rest:[
+      '喝口水，再接着忙活','今年的长势看着不赖','忙完这阵就能松快些','坐会儿，望望远山','日头高了，歇歇再干'
+    ],
+    wander:[
+      '到田埂上转一转','看看别家的收成如何','风色不错，四处走走','牲口也该饮口水了'
+    ]
+  },
+  NEWYEAR:['又是新的一轮了','愿来年风调雨顺','岁岁轮转，人丁兴旺'],
+  _pick(arr){return arr[(Math.random()*arr.length)|0];},
+  _fill(tpl,season){
+    const pool=this.SEASON_WORD[season]||this.SEASON_WORD[1];
+    return tpl.replace(/\{sw\}/g,this._pick(pool));
+  },
+  compose(u,season,rev){
+    if(typeof rev==='number'&&rev%4===0&&Math.random()<0.25)return this._pick(this.NEWYEAR);
+    let key='work';
+    if(u&&u.stage==='child')key='child';
+    else if(u&&u.stage==='old')key='elder';
+    else if(u&&u.partner!=null&&Math.random()<0.5)key='couple';
+    else if(u&&(u.state==='rest'||u.state==='idle'))key='rest';
+    else if(u&&(u.state==='wander'||u.state==='graze'||u.state==='alert'))key='wander';
+    const pool=this.TEMPLATES[key]||this.TEMPLATES.work;
+    let tpl=this._pick(pool);
+    let line=this._fill(tpl,season);
+    if(u&&u._lastLine===line&&pool.length>1){
+      tpl=pool[(pool.indexOf(tpl)+1)%pool.length];
+      line=this._fill(tpl,season);
+    }
+    if(u)u._lastLine=line;
+    return line;
+  }
+};
 let bubbleTalker=null,bubbleT=0;
 function pickNpcLine(u,season,rev){
+  try{const g=LocalNpc.compose(u,season,rev);if(g)return g;}catch(e){}
+
   let pool='greet';
   if(u.stage==='child')pool='child';
   else if(u.stage==='old')pool='elder';
